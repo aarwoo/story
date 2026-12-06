@@ -13,7 +13,6 @@
       color: #e5e7eb;
     }
     .stage-container {
-      aspect-ratio: 16 / 9;
       position: relative;
       isolation: isolate;
       overflow: hidden;
@@ -71,10 +70,6 @@
     .figure-slot.is-neutral {
       filter: brightness(0.92);
     }
-    .dialogue-box {
-      background: linear-gradient(180deg, rgba(15, 18, 27, 0.96) 0%, rgba(10, 12, 18, 1) 100%);
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-    }
     #playerView {
       position: fixed;
       inset: 0;
@@ -84,38 +79,6 @@
       max-width: none;
       z-index: 50;
       background: #000000;
-      padding: 0;
-      gap: 0;
-    }
-    #playerView > header {
-      padding: 6px 12px;
-      flex-shrink: 0;
-      border-radius: 0;
-      border-left: 0;
-      border-right: 0;
-      border-top: 0;
-    }
-    #playerView > main {
-      flex: 1 1 0%;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      border-radius: 0;
-      border: 0;
-    }
-    #playerView #stage {
-      aspect-ratio: auto;
-      flex: 1 1 0%;
-      min-height: 0;
-      width: 100%;
-      height: 100%;
-    }
-    #playerView #dialogueContainer {
-      padding: 10px 18px;
-      gap: 6px;
-      flex-shrink: 0;
-      max-height: 36%;
-      overflow-y: auto;
     }
     #playerView.landscape-rotated {
       inset: auto;
@@ -128,16 +91,9 @@
       transform: rotate(90deg);
       transform-origin: top left;
       z-index: 9999;
-      padding: 0;
-      gap: 0;
     }
-    #playerView.landscape-rotated #dialogueContainer {
-      padding: 8px 14px;
-      gap: 4px;
-    }
-    #playerView.landscape-rotated #dialogueText {
-      min-height: 1.5rem;
-      font-size: 0.875rem;
+    .dialogue-overlay {
+      background: linear-gradient(180deg, rgba(7, 9, 14, 0) 0%, rgba(7, 9, 14, 0.68) 28%, rgba(7, 9, 14, 0.92) 100%);
     }
   </style>
 </head>
@@ -157,57 +113,62 @@
     <div id="storyGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
   </section>
 
-  <!-- Player View -->
-  <section id="playerView" class="hidden flex flex-col">
-    <header class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-3">
-      <div class="flex items-center gap-3">
-        <button id="btnBackLobby" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
-          ← 返回目录
+  <!-- Player View (Full-bleed stage with top-layer overlay UI) -->
+  <section id="playerView" class="hidden">
+    <div id="stage" class="stage-container w-full h-full cursor-pointer">
+      <!-- z-index < 0 -->
+      <div id="bgLayer" class="layer-stack"></div>
+      <!-- z-index = 0 -->
+      <div id="figureLayer" class="layer-figures">
+        <div class="figure-slot" data-slot="1"></div>
+        <div class="figure-slot" data-slot="2"></div>
+        <div class="figure-slot" data-slot="3"></div>
+        <div class="figure-slot" data-slot="4"></div>
+        <div class="figure-slot" data-slot="5"></div>
+      </div>
+      <!-- z-index > 0 -->
+      <div id="fgLayer" class="layer-stack"></div>
+
+      <!-- Top Floating Controls -->
+      <div class="absolute top-3 left-3 right-3 z-40 flex items-center justify-between pointer-events-none">
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <button id="btnBackLobby" type="button" class="px-3 py-1.5 rounded-full bg-slate-950/65 hover:bg-slate-900/90 backdrop-blur text-xs font-medium text-slate-200 border border-white/15 transition">
+            ← 返回目录
+          </button>
+          <h2 id="projectTitle" class="hidden sm:inline-block px-3 py-1 rounded-full bg-slate-950/50 backdrop-blur text-xs font-medium text-slate-200 border border-white/10"></h2>
+        </div>
+        <button id="btnRestart" type="button" class="pointer-events-auto px-3 py-1.5 rounded-full bg-amber-500/90 hover:bg-amber-400 text-xs font-semibold text-slate-950 shadow transition">
+          重头开始
         </button>
-        <h2 id="projectTitle" class="text-sm sm:text-base font-semibold text-white"></h2>
-      </div>
-      <button id="btnRestart" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition">
-        重头开始
-      </button>
-    </header>
-
-    <main class="w-full rounded-2xl border border-slate-800 shadow-2xl overflow-hidden bg-slate-950">
-      <!-- 16:9 Stage: background (z < 0), figure (z = 0), foreground (z > 0) -->
-      <div id="stage" class="stage-container w-full cursor-pointer">
-        <div id="bgLayer" class="layer-stack"></div>
-        <div id="figureLayer" class="layer-figures">
-          <div class="figure-slot" data-slot="1"></div>
-          <div class="figure-slot" data-slot="2"></div>
-          <div class="figure-slot" data-slot="3"></div>
-          <div class="figure-slot" data-slot="4"></div>
-          <div class="figure-slot" data-slot="5"></div>
-        </div>
-        <div id="fgLayer" class="layer-stack"></div>
-
-        <!-- One-shot Preload Overlay -->
-        <div id="preloadOverlay" class="absolute inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center gap-3 p-6">
-          <div id="preloadLabel" class="text-sm font-medium text-slate-200">正在一次性载入故事资源…</div>
-          <div class="w-64 h-2 bg-slate-800 rounded-full overflow-hidden">
-            <div id="preloadBar" class="h-full bg-amber-400 transition-all duration-150" style="width: 0%"></div>
-          </div>
-        </div>
       </div>
 
-      <!-- Dialogue & Choice Panel -->
-      <div id="dialogueContainer" class="dialogue-box px-4 sm:px-7 py-4 flex flex-col gap-3 cursor-pointer">
-        <div class="flex items-center">
-          <span id="speakerBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">我</span>
-        </div>
-        <p id="dialogueText" class="text-sm sm:text-base text-slate-100 leading-relaxed min-h-[2.5rem]"></p>
-        <div id="choicePanel" class="hidden flex flex-col gap-2 pt-1"></div>
-        <div id="endingBanner" class="hidden pt-1 flex items-center justify-between bg-slate-900/90 border border-amber-400/40 rounded-xl px-4 py-2.5">
+      <!-- Bottom Overlay: Choices / Ending / Dialogue -->
+      <div class="dialogue-overlay absolute inset-x-0 bottom-0 z-40 pt-10 pb-4 sm:pb-6 px-4 sm:px-10 flex flex-col gap-3 pointer-events-none">
+        <div id="choicePanel" class="hidden pointer-events-auto flex flex-col gap-2 max-w-2xl mx-auto w-full pb-1"></div>
+
+        <div id="endingBanner" class="hidden pointer-events-auto flex items-center justify-between max-w-md mx-auto w-full bg-slate-950/85 backdrop-blur border border-amber-400/40 rounded-xl px-4 py-2.5">
           <span class="text-xs sm:text-sm font-medium text-amber-300">剧终</span>
           <button id="btnReplayFromEnd" type="button" class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition">
             再玩一次
           </button>
         </div>
+
+        <div id="dialogueContainer" class="pointer-events-auto max-w-4xl mx-auto w-full flex flex-col gap-1.5">
+          <div class="flex items-center">
+            <span id="speakerBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">我</span>
+          </div>
+          <p id="dialogueText" class="text-sm sm:text-base text-slate-100 leading-relaxed drop-shadow"></p>
+        </div>
       </div>
-    </main>
+
+      <!-- One-shot Preload Overlay -->
+      <div id="preloadOverlay" class="absolute inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center gap-3 p-6">
+        <div id="preloadLabel" class="text-sm font-medium text-slate-200">正在一次性载入故事资源…</div>
+        <div class="w-64 h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="preloadBar" class="h-full bg-amber-400 transition-all duration-150" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <script>
@@ -424,8 +385,8 @@
 
     function createInitialState() {
       return {
-        bg: [], // array of [file] from bottom to top
-        fg: [], // array of [file] from bottom to top
+        bg: [],
+        fg: [],
         figures: { 1: null, 2: null, 3: null, 4: null, 5: null }
       };
     }
@@ -470,7 +431,6 @@
     function renderStage(activeSpeakerName) {
       const cache = runtime.bundle.imageCache;
 
-      // Background stack: z-index < 0, from left = bottom to top
       bgLayer.innerHTML = "";
       const bgLen = runtime.state.bg.length;
       runtime.state.bg.forEach((file, idx) => {
@@ -482,7 +442,6 @@
         bgLayer.appendChild(img);
       });
 
-      // Figures: z-index = 0
       let boundSlot = null;
       if (activeSpeakerName) {
         for (let s = 1; s <= 5; s++) {
@@ -510,7 +469,6 @@
         }
       });
 
-      // Foreground stack: z-index > 0, from left = bottom to top
       fgLayer.innerHTML = "";
       runtime.state.fg.forEach((file, idx) => {
         if (!cache[file]) return;
@@ -533,7 +491,6 @@
         applyUpdates(node.updates);
 
         dialogueContainer.classList.remove("hidden");
-        dialogueText.classList.remove("hidden");
         if (node.kind === "other") {
           speakerBadge.textContent = node.name;
           speakerBadge.className = "inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30";
@@ -558,12 +515,12 @@
         renderStage(null);
 
         dialogueContainer.classList.add("hidden");
-
         choicePanel.classList.remove("hidden");
+
         ast.branch.choices.forEach((ch) => {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "w-full text-left px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-amber-500 hover:text-slate-950 text-slate-100 text-sm font-medium border border-amber-400/40 shadow transition";
+          btn.className = "w-full text-left px-4 py-2.5 rounded-xl bg-slate-900/90 hover:bg-amber-500 hover:text-slate-950 text-slate-100 text-sm font-medium border border-amber-400/40 backdrop-blur shadow-lg transition";
           btn.textContent = ch.content;
           btn.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -691,15 +648,18 @@
     }
 
     document.getElementById("stage").addEventListener("click", advanceStory);
-    document.getElementById("dialogueContainer").addEventListener("click", advanceStory);
     document.addEventListener("keydown", (e) => {
       if (e.code === "Space" || e.code === "Enter") {
         e.preventDefault();
         advanceStory();
       }
     });
-    document.getElementById("btnBackLobby").addEventListener("click", () => showLobby(true));
-    document.getElementById("btnRestart").addEventListener("click", () => {
+    document.getElementById("btnBackLobby").addEventListener("click", (e) => {
+      e.stopPropagation();
+      showLobby(true);
+    });
+    document.getElementById("btnRestart").addEventListener("click", (e) => {
+      e.stopPropagation();
       if (!runtime.bundle) return;
       runtime.currentStory = "index";
       runtime.stepIndex = 0;
