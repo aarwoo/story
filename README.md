@@ -8,13 +8,22 @@ files initial like this:
 `[name]` the story name\
 `[name]/gallery` gallery for `[name]`, like backgrounds, figures\
 `[name]/story` text content, or `story` code for `[name]`
-## definition
+## definition (for each lines)
 ### symbol
-- `[file]` is file name, excludes `:`, `\n`, `^`
-- `[text]` is text content, excludes `\n`,
-- `[type name]` is `[type]`, refers it by `[name]`
-### for each line
-- using `gallery/[scene].jpg` as whole background
+- `[name]` file name, excludes `\n`
+- `[content]` text content, excludes `\n`
+### image update
+image      | z-index | size
+-----------|---------|------
+background | 0       | full
+figure     | 1       | half
+foreground | 2       | full
+
+update background to `/gallery/[name].jpg`
 ```
-$[file scene]
+_ [name]
+```
+update foreground to `/gallery/[name].jpg`
+```
+
 ```
