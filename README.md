@@ -1,5 +1,5 @@
 # the programming language story
-**design by me, cowork with Gemini**
+**design by me, cowork with Gemini, Claude**
 ## files initial like this
 ```
 [title]-|gallery
@@ -10,28 +10,32 @@
 `[title]/story` `story` code for `[title]`
 ## definition
 ### symbol (non-empty)
-- `[file]` file name, excludes `\n`
+- `[file]` file name, excludes `|` and `\n`
 - `[content]` text content, excludes `\n`
 - `[name]` figure name, excludes `\n` and `:`
 - `K` integer, 1 <= K <= 5
 ### image update
 image      | z-index | height * width (landscape)
 -----------|---------|---------------------------
-background | 0       | 100% * 100%
-figure     | 1       | 100% * 20%
-foreground | 2       | 100% * 100%
+background | < 0     | 100% * 100%
+figure     | = 0     | 100% * 20%
+foreground | > 0     | 100% * 100%
 
-update background to `/gallery/[file].webp`
+update background to\
+combined `/gallery/[file].webp` from the left\
+view as from the bottom
 ```
-,[file]
+,[file]|[file]|...|[file]
 ```
 update background to pure black
 ```
 ,
 ```
-update foreground to `/gallery/[file].webp`
+update foreground to\
+combined `/gallery/[file].webp` from the left\
+view as from the bottom
 ```
-'[file]
+'[file]|[file]|...|[file]
 ```
 remove foreground
 ```
