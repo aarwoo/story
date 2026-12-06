@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>story · 交互式对话小说</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #0b0d12;
+      color: #e5e7eb;
+    }
+    .stage-container {
+      aspect-ratio: 16 / 9;
+      position: relative;
+      overflow: hidden;
+      background: #000000;
+      user-select: none;
+    }
+    .layer-stack {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .layer-stack img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .layer-figures {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      display: flex;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .figure-slot {
+      width: 20%;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      overflow: hidden;
+      transition: filter 160ms ease, transform 160ms ease, opacity 160ms ease;
+    }
+    .figure-slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: bottom center;
+      display: block;
+    }
+    .figure-slot.is-highlighted {
+      filter: brightness(1.08) drop-shadow(0 0 18px rgba(250, 204, 21, 0.35));
+      transform: translateY(-4px) scale(1.03);
+    }
+    .figure-slot.is-dimmed {
+      filter: brightness(0.58) saturate(0.85);
+      transform: scale(0.98);
+    }
+    .figure-slot.is-neutral {
+      filter: brightness(0.92);
+    }
+    .dialogue-box {
+      background: linear-gradient(180deg, rgba(15, 18, 27, 0.96) 0%, rgba(10, 12, 18, 1) 100%);
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start p-3 sm:p-6 gap-5">
+
+  <!-- Lobby View -->
+  <section id="lobbyView" class="w-full max-w-5xl flex flex-col gap-5">
+    <header class="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div class="flex items-center gap-3">
+        <span class="px-2.5 py-1 rounded-md bg-amber-500/15 text-amber-300 font-mono text-xs font-semibold border border-amber-500/30">story</span>
+        <h1 class="text-lg sm:text-xl font-semibold text-white">故事目录</h1>
+      </div>
+    </header>
+
+    <div id="lobbyError" class="hidden rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-sm text-rose-200"></div>
+    <div id="storyGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </section>
+
+  <!-- Player View -->
+  <section id="playerView" class="hidden w-full max-w-5xl flex flex-col gap-4">
+    <header class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-3">
+      <div class="flex items-center gap-3">
+        <button id="btnBackLobby" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+          ← 返回目录
+        </button>
+        <h2 id="projectTitle" class="text-sm sm:text-base font-semibold text-white"></h2>
+      </div>
+      <button id="btnRestart" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition">
+        重头开始
+      </button>
+    </header>
+
+    <main class="w-full rounded-2xl border border-slate-800 shadow-2xl overflow-hidden bg-slate-950">
+      <!-- 16:9 Stage: background (z < 0), figure (z = 0), foreground (z > 0) -->
+      <div id="stage" class="stage-container w-full cursor-pointer">
+        <div id="bgLayer" class="layer-stack"></div>
+        <div id="figureLayer" class="layer-figures">
+          <div class="figure-slot" data-slot="1"></div>
+          <div class="figure-slot" data-slot="2"></div>
+          <div class="figure-slot" data-slot="3"></div>
+          <div class="figure-slot" data-slot="4"></div>
+          <div class="figure-slot" data-slot="5"></div>
+        </div>
+        <div id="fgLayer" class="layer-stack"></div>
+
+        <!-- One-shot Preload Overlay -->
+        <div id="preloadOverlay" class="absolute inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center gap-3 p-6">
+          <div id="preloadLabel" class="text-sm font-medium text-slate-200">正在一次性载入故事资源…</div>
+          <div class="w-64 h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div id="preloadBar" class="h-full bg-amber-400 transition-all duration-150" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dialogue & Choice Panel -->
+      <div id="dialogueContainer" class="dialogue-box px-4 sm:px-7 py-4 flex flex-col gap-3 cursor-pointer">
+        <div class="flex items-center">
+          <span id="speakerBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">我</span>
+        </div>
+        <p id="dialogueText" class="text-sm sm:text-base text-slate-100 leading-relaxed min-h-[2.5rem]"></p>
+        <div id="choicePanel" class="hidden flex flex-col gap-2 pt-1"></div>
+        <div id="endingBanner" class="hidden pt-1 flex items-center justify-between bg-slate-900/90 border border-amber-400/40 rounded-xl px-4 py-2.5">
+          <span class="text-xs sm:text-sm font-medium text-amber-300">剧终</span>
+          <button id="btnReplayFromEnd" type="button" class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition">
+            再玩一次
+          </button>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <script>
+    // =========================================================================
+    // 1. Parser for Latest `story` Spec (with `|` multi-layer bg/fg)
+    // =========================================================================
+    function parseFileList(raw) {
+      if (!raw || raw.includes("\n")) return null;
+      const parts = raw.split("|");
+      if (parts.some((p) => p.length === 0)) return null;
+      return parts;
+    }
+
+    function parseStoryFile(fileName, rawText) {
+      const lines = rawText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+      if (lines.length > 0 && lines[lines.length - 1] === "") {
+        lines.pop();
+      }
+
+      const nodes = [];
+      let pendingUpdates = [];
+      let branch = null;
+      const referencedImages = new Set();
+      const referencedStories = new Set();
+
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (line === "") {
+          i++;
+          continue;
+        }
+
+        // Branching ^: (only at EOF)
+        if (line === "^:") {
+          const choices = [];
+          let j = i + 1;
+          while (j < lines.length) {
+            const contentLine = lines[j];
+            const fileLine = lines[j + 1];
+            if (!contentLine) {
+              throw new Error(`${fileName}.story:${j + 1} 分支选项内容为空`);
+            }
+            if (fileLine === undefined || !fileLine.startsWith(" ") || fileLine.slice(1).length === 0) {
+              throw new Error(`${fileName}.story:${j + 2} 分支目标行格式错误`);
+            }
+            const target = fileLine.slice(1);
+            choices.push({ content: contentLine, file: target });
+            referencedStories.add(target);
+            j += 2;
+          }
+          if (choices.length === 0) {
+            throw new Error(`${fileName}.story:${i + 1} 分支块不能为空`);
+          }
+          branch = { pendingUpdates: pendingUpdates.slice(), choices };
+          pendingUpdates = [];
+          i = j;
+          break;
+        }
+
+        // Background: , or ,[file]|[file]...
+        if (line === ",") {
+          pendingUpdates.push({ type: "bg_black" });
+          i++;
+          continue;
+        }
+        if (line.startsWith(",")) {
+          const files = parseFileList(line.slice(1));
+          if (!files) throw new Error(`${fileName}.story:${i + 1} 背景图层列表非法`);
+          files.forEach((f) => referencedImages.add(f));
+          pendingUpdates.push({ type: "bg_set", files });
+          i++;
+          continue;
+        }
+
+        // Foreground: ' or '[file]|[file]...
+        if (line === "'") {
+          pendingUpdates.push({ type: "fg_clear" });
+          i++;
+          continue;
+        }
+        if (line.startsWith("'")) {
+          const files = parseFileList(line.slice(1));
+          if (!files) throw new Error(`${fileName}.story:${i + 1} 前景图层列表非法`);
+          files.forEach((f) => referencedImages.add(f));
+          pendingUpdates.push({ type: "fg_set", files });
+          i++;
+          continue;
+        }
+
+        // Figure: K or K[name]:[file]
+        if (/^[1-5]$/.test(line)) {
+          pendingUpdates.push({ type: "fig_clear", slot: Number(line) });
+          i++;
+          continue;
+        }
+        if (/^[1-5]/.test(line)) {
+          const slot = Number(line[0]);
+          const rest = line.slice(1);
+          const colonIdx = rest.indexOf(":");
+          if (colonIdx <= 0 || colonIdx === rest.length - 1) {
+            throw new Error(`${fileName}.story:${i + 1} 立绘指令格式错误`);
+          }
+          const name = rest.slice(0, colonIdx);
+          const file = rest.slice(colonIdx + 1);
+          if (file.includes("|")) {
+            throw new Error(`${fileName}.story:${i + 1} 立绘文件名不能包含 |`);
+          }
+          referencedImages.add(file);
+          pendingUpdates.push({ type: "fig_set", slot, name, file });
+          i++;
+          continue;
+        }
+
+        // Sayings: @[name]:[content] and ^:[content]
+        if (line.startsWith("@")) {
+          const rest = line.slice(1);
+          const colonIdx = rest.indexOf(":");
+          if (colonIdx <= 0 || colonIdx === rest.length - 1) {
+            throw new Error(`${fileName}.story:${i + 1} 角色发言格式错误`);
+          }
+          nodes.push({
+            kind: "other",
+            name: rest.slice(0, colonIdx),
+            content: rest.slice(colonIdx + 1),
+            updates: pendingUpdates.slice()
+          });
+          pendingUpdates = [];
+          i++;
+          continue;
+        }
+        if (line.startsWith("^:")) {
+          const content = line.slice(2);
+          if (!content) throw new Error(`${fileName}.story:${i + 1} 发言内容不能为空`);
+          nodes.push({ kind: "pov", content, updates: pendingUpdates.slice() });
+          pendingUpdates = [];
+          i++;
+          continue;
+        }
+
+        throw new Error(`${fileName}.story:${i + 1} 无法识别的语句`);
+      }
+
+      if (pendingUpdates.length > 0) {
+        nodes.push({ kind: "flush_only", updates: pendingUpdates.slice() });
+      }
+
+      return { fileName, nodes, branch, referencedImages, referencedStories };
+    }
+
+    // =========================================================================
+    // 2. Cloud One-Shot Preloader (Recursively loads all reachable .story & .webp)
+    // =========================================================================
+    async function preloadCloudStory(storyId, storyTitle, onProgress) {
+      const base = `./${encodeURIComponent(storyId)}`;
+      const stories = {};
+      const allImages = new Set();
+      const queue = ["index"];
+      const visited = new Set();
+
+      while (queue.length > 0) {
+        const name = queue.shift();
+        if (visited.has(name)) continue;
+        visited.add(name);
+
+        const res = await fetch(`${base}/story/${encodeURIComponent(name)}.story`);
+        if (!res.ok) {
+          throw new Error(`无法加载剧本 ${storyId}/story/${name}.story (${res.status})`);
+        }
+        const text = await res.text();
+        const ast = parseStoryFile(name, text);
+        stories[name] = ast;
+
+        ast.referencedImages.forEach((img) => allImages.add(img));
+        ast.referencedStories.forEach((nextFile) => {
+          if (!visited.has(nextFile)) queue.push(nextFile);
+        });
+      }
+
+      const imageCache = {};
+      const imgList = Array.from(allImages);
+      let done = 0;
+
+      await Promise.all(imgList.map((file) => new Promise((resolve, reject) => {
+        const url = `${base}/gallery/${encodeURIComponent(file)}.webp`;
+        const img = new Image();
+        img.onload = async () => {
+          try {
+            if (img.decode) await img.decode();
+          } catch (_) {}
+          imageCache[file] = img.src;
+          done++;
+          onProgress(done, imgList.length);
+          resolve();
+        };
+        img.onerror = () => reject(new Error(`图片加载失败: ${storyId}/gallery/${file}.webp`));
+        img.src = url;
+      })));
+
+      return { id: storyId, title: storyTitle, stories, imageCache };
+    }
+
+    // =========================================================================
+    // 3. Runtime & Multi-Layer Renderer
+    // =========================================================================
+    const runtime = {
+      bundle: null,
+      currentStory: "index",
+      stepIndex: 0,
+      state: null,
+      inBranch: false,
+      ended: false
+    };
+
+    function createInitialState() {
+      return {
+        bg: [], // array of [file] from bottom to top
+        fg: [], // array of [file] from bottom to top
+        figures: { 1: null, 2: null, 3: null, 4: null, 5: null }
+      };
+    }
+
+    function applyUpdates(updates) {
+      for (const u of updates) {
+        if (u.type === "bg_black") {
+          runtime.state.bg = [];
+        } else if (u.type === "bg_set") {
+          runtime.state.bg = u.files;
+        } else if (u.type === "fg_clear") {
+          runtime.state.fg = [];
+        } else if (u.type === "fg_set") {
+          runtime.state.fg = u.files;
+        } else if (u.type === "fig_clear") {
+          runtime.state.figures[u.slot] = null;
+        } else if (u.type === "fig_set") {
+          let duplicate = false;
+          for (let s = 1; s <= 5; s++) {
+            if (s !== u.slot && runtime.state.figures[s] && runtime.state.figures[s].name === u.name) {
+              duplicate = true;
+              break;
+            }
+          }
+          if (duplicate) continue;
+          runtime.state.figures[u.slot] = { file: u.file, name: u.name };
+        }
+      }
+    }
+
+    const lobbyView = document.getElementById("lobbyView");
+    const playerView = document.getElementById("playerView");
+    const bgLayer = document.getElementById("bgLayer");
+    const fgLayer = document.getElementById("fgLayer");
+    const figureLayer = document.getElementById("figureLayer");
+    const choicePanel = document.getElementById("choicePanel");
+    const endingBanner = document.getElementById("endingBanner");
+    const speakerBadge = document.getElementById("speakerBadge");
+    const dialogueText = document.getElementById("dialogueText");
+
+    function renderStage(activeSpeakerName) {
+      const cache = runtime.bundle.imageCache;
+
+      // Background stack: z-index < 0, from left = bottom to top
+      bgLayer.innerHTML = "";
+      const bgLen = runtime.state.bg.length;
+      runtime.state.bg.forEach((file, idx) => {
+        if (!cache[file]) return;
+        const img = document.createElement("img");
+        img.src = cache[file];
+        img.alt = "";
+        img.style.zIndex = String(-(bgLen - idx));
+        bgLayer.appendChild(img);
+      });
+
+      // Figures: z-index = 0
+      let boundSlot = null;
+      if (activeSpeakerName) {
+        for (let s = 1; s <= 5; s++) {
+          if (runtime.state.figures[s] && runtime.state.figures[s].name === activeSpeakerName) {
+            boundSlot = s;
+            break;
+          }
+        }
+      }
+
+      const slots = figureLayer.querySelectorAll(".figure-slot");
+      slots.forEach((el) => {
+        const s = Number(el.dataset.slot);
+        const fig = runtime.state.figures[s];
+        el.classList.remove("is-highlighted", "is-dimmed", "is-neutral");
+        if (fig && cache[fig.file]) {
+          el.innerHTML = `<img src="${cache[fig.file]}" alt="${fig.name}" />`;
+          if (boundSlot !== null) {
+            el.classList.add(s === boundSlot ? "is-highlighted" : "is-dimmed");
+          } else {
+            el.classList.add("is-neutral");
+          }
+        } else {
+          el.innerHTML = "";
+        }
+      });
+
+      // Foreground stack: z-index > 0, from left = bottom to top
+      fgLayer.innerHTML = "";
+      runtime.state.fg.forEach((file, idx) => {
+        if (!cache[file]) return;
+        const img = document.createElement("img");
+        img.src = cache[file];
+        img.alt = "";
+        img.style.zIndex = String(idx + 1);
+        fgLayer.appendChild(img);
+      });
+    }
+
+    function renderCurrentStep() {
+      const ast = runtime.bundle.stories[runtime.currentStory];
+      choicePanel.classList.add("hidden");
+      choicePanel.innerHTML = "";
+      endingBanner.classList.add("hidden");
+
+      if (runtime.stepIndex < ast.nodes.length) {
+        const node = ast.nodes[runtime.stepIndex];
+        applyUpdates(node.updates);
+
+        if (node.kind === "other") {
+          speakerBadge.textContent = node.name;
+          speakerBadge.className = "inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30";
+          dialogueText.textContent = node.content;
+          renderStage(node.name);
+        } else if (node.kind === "pov") {
+          speakerBadge.textContent = "我";
+          speakerBadge.className = "inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30";
+          dialogueText.textContent = node.content;
+          renderStage(null);
+        } else {
+          speakerBadge.textContent = "";
+          dialogueText.textContent = "";
+          renderStage(null);
+        }
+        return;
+      }
+
+      if (ast.branch) {
+        runtime.inBranch = true;
+        applyUpdates(ast.branch.pendingUpdates);
+        renderStage(null);
+
+        speakerBadge.textContent = "我";
+        speakerBadge.className = "inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30";
+        dialogueText.textContent = "接下来，我打算怎么回应？";
+
+        choicePanel.classList.remove("hidden");
+        ast.branch.choices.forEach((ch) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "w-full text-left px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-amber-500 hover:text-slate-950 text-slate-100 text-sm font-medium border border-amber-400/40 shadow transition";
+          btn.textContent = ch.content;
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (!runtime.bundle.stories[ch.file]) return;
+            runtime.currentStory = ch.file;
+            runtime.stepIndex = 0;
+            runtime.inBranch = false;
+            runtime.ended = false;
+            renderCurrentStep();
+          });
+          choicePanel.appendChild(btn);
+        });
+      } else {
+        runtime.ended = true;
+        renderStage(null);
+        endingBanner.classList.remove("hidden");
+      }
+    }
+
+    function advanceStory() {
+      if (!runtime.bundle || runtime.inBranch || runtime.ended || playerView.classList.contains("hidden")) return;
+      runtime.stepIndex++;
+      renderCurrentStep();
+    }
+
+    async function openStory(storyMeta, pushHistory = true) {
+      lobbyView.classList.add("hidden");
+      playerView.classList.remove("hidden");
+      document.getElementById("projectTitle").textContent = storyMeta.title || storyMeta.id;
+
+      if (pushHistory) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("story", storyMeta.id);
+        history.pushState({ storyId: storyMeta.id }, "", url);
+      }
+
+      const overlay = document.getElementById("preloadOverlay");
+      const bar = document.getElementById("preloadBar");
+      const label = document.getElementById("preloadLabel");
+      overlay.classList.remove("hidden");
+      bar.style.width = "0%";
+      label.textContent = "正在一次性载入故事资源…";
+
+      try {
+        const bundle = await preloadCloudStory(storyMeta.id, storyMeta.title || storyMeta.id, (done, total) => {
+          const pct = total === 0 ? 100 : Math.round((done / total) * 100);
+          bar.style.width = pct + "%";
+        });
+        runtime.bundle = bundle;
+        runtime.currentStory = "index";
+        runtime.stepIndex = 0;
+        runtime.state = createInitialState();
+        runtime.inBranch = false;
+        runtime.ended = false;
+        overlay.classList.add("hidden");
+        renderCurrentStep();
+      } catch (err) {
+        label.textContent = `加载失败: ${err.message}`;
+      }
+    }
+
+    function showLobby(pushHistory = true) {
+      playerView.classList.add("hidden");
+      lobbyView.classList.remove("hidden");
+      if (pushHistory) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("story");
+        history.pushState({}, "", url);
+      }
+    }
+
+    // =========================================================================
+    // 4. Boot: Load ./stories.json & Render Lobby
+    // =========================================================================
+    let catalogStories = [];
+
+    async function initApp() {
+      const grid = document.getElementById("storyGrid");
+      const errBox = document.getElementById("lobbyError");
+      try {
+        const res = await fetch("./stories.json");
+        if (!res.ok) throw new Error(`无法读取 stories.json (${res.status})`);
+        const data = await res.json();
+        catalogStories = Array.isArray(data.stories) ? data.stories : [];
+
+        grid.innerHTML = "";
+        catalogStories.forEach((item) => {
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = "group text-left rounded-2xl border border-slate-800 bg-slate-900/80 hover:border-amber-400/60 overflow-hidden transition shadow-lg flex flex-col";
+          const coverHtml = item.cover
+            ? `<div class="aspect-video w-full bg-black overflow-hidden"><img src="./${item.cover}" alt="${item.title}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" /></div>`
+            : `<div class="aspect-video w-full bg-black"></div>`;
+          card.innerHTML = `
+            ${coverHtml}
+            <div class="p-4 flex flex-col gap-1.5">
+              <h2 class="text-base font-semibold text-white group-hover:text-amber-300 transition">${item.title || item.id}</h2>
+              ${item.summary ? `<p class="text-xs text-slate-400 line-clamp-2">${item.summary}</p>` : ""}
+            </div>
+          `;
+          card.addEventListener("click", () => openStory(item, true));
+          grid.appendChild(card);
+        });
+
+        const params = new URLSearchParams(window.location.search);
+        const initialId = params.get("story");
+        if (initialId) {
+          const found = catalogStories.find((s) => s.id === initialId) || { id: initialId, title: initialId };
+          await openStory(found, false);
+        }
+      } catch (err) {
+        errBox.textContent = `加载故事目录失败：${err.message}`;
+        errBox.classList.remove("hidden");
+      }
+    }
+
+    document.getElementById("stage").addEventListener("click", advanceStory);
+    document.getElementById("dialogueContainer").addEventListener("click", advanceStory);
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space" || e.code === "Enter") {
+        e.preventDefault();
+        advanceStory();
+      }
+    });
+    document.getElementById("btnBackLobby").addEventListener("click", () => showLobby(true));
+    document.getElementById("btnRestart").addEventListener("click", () => {
+      if (!runtime.bundle) return;
+      runtime.currentStory = "index";
+      runtime.stepIndex = 0;
+      runtime.state = createInitialState();
+      runtime.inBranch = false;
+      runtime.ended = false;
+      renderCurrentStep();
+    });
+    document.getElementById("btnReplayFromEnd").addEventListener("click", (e) => {
+      e.stopPropagation();
+      document.getElementById("btnRestart").click();
+    });
+    window.addEventListener("popstate", () => {
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("story");
+      if (id) {
+        const found = catalogStories.find((s) => s.id === id) || { id, title: id };
+        openStory(found, false);
+      } else {
+        showLobby(false);
+      }
+    });
+
+    window.addEventListener("load", initApp);
+  </script>
+</body>
+</html>
