@@ -31,11 +31,11 @@ update background to pure black
 ```
 update foreground to `/gallery/[file].webp`
 ```
-’[file]
+'[file]
 ```
 remove foreground
 ```
-’
+'
 ```
 update the `K`-th figure from the left to\
 `/gallery/[file].webp`, bounds to `[name]`
