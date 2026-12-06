@@ -52,10 +52,6 @@ highlights bounded figure if exist
 ```
 @[name]:[content]
 ```
-VO said `[content]`
-```
-?:[content]
-```
 ### You fixed as POV saying
 said `[content]`
 ```
