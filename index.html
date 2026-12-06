@@ -75,6 +75,64 @@
       background: linear-gradient(180deg, rgba(15, 18, 27, 0.96) 0%, rgba(10, 12, 18, 1) 100%);
       border-top: 1px solid rgba(255, 255, 255, 0.12);
     }
+    #playerView {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      max-width: none;
+      z-index: 50;
+      background: #0b0d12;
+      padding: 8px 12px;
+      gap: 8px;
+    }
+    #playerView > header {
+      padding: 6px 12px;
+      flex-shrink: 0;
+    }
+    #playerView > main {
+      flex: 1 1 0%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    #playerView #stage {
+      flex: 1 1 0%;
+      min-height: 0;
+      width: auto;
+      max-width: 100%;
+      margin: 0 auto;
+    }
+    #playerView #dialogueContainer {
+      padding: 10px 18px;
+      gap: 6px;
+      flex-shrink: 0;
+      max-height: 36%;
+      overflow-y: auto;
+    }
+    #playerView.landscape-rotated {
+      inset: auto;
+      top: 0;
+      left: 100vw;
+      width: 100vh;
+      width: 100dvh;
+      height: 100vw;
+      height: 100dvw;
+      transform: rotate(90deg);
+      transform-origin: top left;
+      z-index: 9999;
+      padding: 6px 10px;
+      gap: 6px;
+    }
+    #playerView.landscape-rotated #dialogueContainer {
+      padding: 8px 14px;
+      gap: 4px;
+    }
+    #playerView.landscape-rotated #dialogueText {
+      min-height: 1.5rem;
+      font-size: 0.875rem;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col items-center justify-start p-3 sm:p-6 gap-5">
@@ -94,7 +152,7 @@
   </section>
 
   <!-- Player View -->
-  <section id="playerView" class="hidden w-full max-w-5xl flex flex-col gap-4">
+  <section id="playerView" class="hidden flex flex-col">
     <header class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-3">
       <div class="flex items-center gap-3">
         <button id="btnBackLobby" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
@@ -102,9 +160,14 @@
         </button>
         <h2 id="projectTitle" class="text-sm sm:text-base font-semibold text-white"></h2>
       </div>
-      <button id="btnRestart" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition">
-        重头开始
-      </button>
+      <div class="flex items-center gap-2">
+        <button id="btnFullscreen" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+          全屏横屏
+        </button>
+        <button id="btnRestart" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition">
+          重头开始
+        </button>
+      </div>
     </header>
 
     <main class="w-full rounded-2xl border border-slate-800 shadow-2xl overflow-hidden bg-slate-950">
@@ -527,6 +590,7 @@
     async function openStory(storyMeta, pushHistory = true) {
       lobbyView.classList.add("hidden");
       playerView.classList.remove("hidden");
+      syncLandscapeMode();
       document.getElementById("projectTitle").textContent = storyMeta.title || storyMeta.id;
 
       if (pushHistory) {
@@ -562,7 +626,11 @@
 
     function showLobby(pushHistory = true) {
       playerView.classList.add("hidden");
+      playerView.classList.remove("landscape-rotated");
       lobbyView.classList.remove("hidden");
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
       if (pushHistory) {
         const url = new URL(window.location.href);
         url.searchParams.delete("story");
@@ -648,6 +716,33 @@
       }
     });
 
+    function syncLandscapeMode() {
+      const isPlaying = !playerView.classList.contains("hidden");
+      const isPortrait = window.innerHeight > window.innerWidth;
+      if (isPlaying && isPortrait && !document.fullscreenElement) {
+        playerView.classList.add("landscape-rotated");
+      } else {
+        playerView.classList.remove("landscape-rotated");
+      }
+    }
+
+    document.getElementById("btnFullscreen").addEventListener("click", async () => {
+      try {
+        if (!document.fullscreenElement) {
+          await playerView.requestFullscreen();
+          if (screen.orientation && screen.orientation.lock) {
+            await screen.orientation.lock("landscape").catch(() => {});
+          }
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch (_) {}
+      syncLandscapeMode();
+    });
+
+    window.addEventListener("resize", syncLandscapeMode);
+    window.addEventListener("orientationchange", syncLandscapeMode);
+    document.addEventListener("fullscreenchange", syncLandscapeMode);
     window.addEventListener("load", initApp);
   </script>
 </body>
