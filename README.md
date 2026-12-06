@@ -2,12 +2,12 @@
 **design by me, cowork with Gemini**
 ## files initial like this
 ```
-[name]-|gallery
-       |story
+[title]-|gallery
+        |story
 ```
-`[name]` this story name\
-`[name]/gallery` gallery for `[name]`\
-`[name]/story` `story` code for `[name]`
+`[title]` this story name\
+`[title]/gallery` gallery for `[title]`\
+`[title]/story` `story` code for `[title]`
 ## definition
 ### symbol (non-empty)
 - `[file]` file name, excludes `\n`
@@ -74,3 +74,5 @@ then storyline continuous in relatived\
  [file]
 ...
 ```
+### storyline
+begins from `/story/index.story`
