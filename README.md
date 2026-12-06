@@ -12,7 +12,7 @@
 ### symbol (non-empty)
 - `[file]` file name, excludes `\n`
 - `[content]` text content, excludes `\n`
-- `[name]` figure name, excludes `:`
+- `[name]` figure name, excludes `\n` and `:`
 - `K` integer, 1 <= K <= 5
 ### image update
 image      | z-index | height * width (landscape)
@@ -65,7 +65,7 @@ said `[content]`\
 then storyline continuous in relatived\
 `story/[file].story`
 - `[content]` relatived `[file]` in next line
-- this statement should in the end of file
+- this statement only appear in the end of file
 ```
 ^:
 [content]
