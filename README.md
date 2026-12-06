@@ -1,29 +1,76 @@
 # the programming language story
-## files
-files initial like this:
+**design by me, cowork with Gemini**
+## files initial like this
 ```
 [name]-|gallery
        |story
 ```
-`[name]` the story name\
-`[name]/gallery` gallery for `[name]`, like backgrounds, figures\
-`[name]/story` text content, or `story` code for `[name]`
-## definition (for each lines)
-### symbol
-- `[name]` file name, excludes `\n`
+`[name]` this story name\
+`[name]/gallery` gallery for `[name]`\
+`[name]/story` `story` code for `[name]`
+## definition
+### symbol (non-empty)
+- `[file]` file name, excludes `\n`
 - `[content]` text content, excludes `\n`
+- `[name]` figure name, excludes `:`
+- `K` integer, 1 <= K <= 5
 ### image update
-image      | z-index | size
------------|---------|------
-background | 0       | full
-figure     | 1       | half
-foreground | 2       | full
+image      | z-index | height * width (landscape)
+-----------|---------|---------------------------
+background | 0       | 100% * 100%
+figure     | 1       | 100% * 20%
+foreground | 2       | 100% * 100%
 
-update background to `/gallery/[name].jpg`
+update background to `/gallery/[file].webp`
 ```
-_ [name]
+,[file]
 ```
-update foreground to `/gallery/[name].jpg`
+update background to pure black
 ```
-
+,
+```
+update foreground to `/gallery/[file].webp`
+```
+’[file]
+```
+remove foreground
+```
+’
+```
+update the `K`-th figure from the left to\
+`/gallery/[file].webp`, bounds to `[name]`
+```
+K[name]:[file]
+```
+remove the `K`-th figure from the left
+```
+K
+```
+### others saying
+`[name]` said `[content]`,\
+highlights bounded figure if exist
+```
+@[name]:[content]
+```
+VO said `[content]`
+```
+?:[content]
+```
+### You fixed as POV saying
+said `[content]`
+```
+^:[content]
+```
+said `[content]`\
+then storyline continuous in relatived\
+`story/[file].story`
+- `[content]` relatived `[file]` in next line
+- this statement should in the end of file
+```
+^:
+[content]
+ [file]
+[content]
+ [file]
+...
 ```
