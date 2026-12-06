@@ -76,3 +76,14 @@ then storyline continuous in relatived\
 ```
 ### storyline
 begins from `/story/index.story`
+### runtime & semantics
+- **perspective**: all stories are strictly in first-person POV (`You`)
+- **initial state**: at `/story/index.story`, `background` is pure black; `figure` (`1..5`) and `foreground` are empty
+- **state inheritance**: transitioning to `story/[file].story` via `^:` inherits current `background`, `foreground`, `figure` slots, and `[name]` bindings
+- **figure binding**:
+  - removing the `K`-th figure via `K` also unbinds its `[name]`
+  - multiple bindings to the same `[name]` are not allowed
+- **execution**: consecutive image update statements merge and apply together until the next saying statement or end of file
+- **ending**: a `.story` file without a trailing `^:` branching statement ends the current storyline
+- **formatting**: blank lines are discouraged; no comment syntax
+
