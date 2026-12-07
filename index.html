@@ -2,74 +2,200 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>story · 交互式对话小说</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-    body {
-      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       background-color: #0b0d12;
       color: #e5e7eb;
+      -webkit-font-smoothing: antialiased;
     }
-    .stage-container {
-      position: relative;
-      isolation: isolate;
-      overflow: hidden;
-      background: #000000;
-      user-select: none;
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 16px;
+      gap: 20px;
     }
-    .layer-stack {
-      position: absolute;
-      inset: 0;
+
+    @media (min-width: 640px) {
+      body {
+        padding: 24px;
+      }
+    }
+
+    body.overflow-hidden {
+      overflow: hidden !important;
+      padding: 0 !important;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Lobby */
+    .lobby-view {
       width: 100%;
-      height: 100%;
-      pointer-events: none;
+      max-width: 1024px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
     }
-    .layer-stack img {
-      position: absolute;
-      inset: 0;
+
+    .lobby-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid #1e293b;
+      padding-bottom: 16px;
+    }
+
+    .lobby-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(245, 158, 11, 0.15);
+      color: #fcd34d;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .lobby-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    @media (min-width: 640px) {
+      .lobby-title {
+        font-size: 20px;
+      }
+    }
+
+    .lobby-disclaimer {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .lobby-error {
+      border-radius: 12px;
+      border: 1px solid rgba(244, 63, 94, 0.4);
+      background: rgba(76, 5, 25, 0.4);
+      padding: 12px 16px;
+      font-size: 14px;
+      color: #fecdd3;
+    }
+
+    .story-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    @media (min-width: 640px) {
+      .story-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .story-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .story-card {
+      text-align: left;
+      border-radius: 16px;
+      border: 1px solid #1e293b;
+      background: rgba(15, 23, 42, 0.8);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4);
+      transition: border-color 180ms ease;
+    }
+
+    .story-card:hover {
+      border-color: rgba(251, 191, 36, 0.6);
+    }
+
+    .story-cover-wrap {
+      aspect-ratio: 16 / 9;
+      width: 100%;
+      background: #000000;
+      overflow: hidden;
+    }
+
+    .story-cover-img {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
+      transition: transform 300ms ease;
     }
-    .layer-figures {
-      position: absolute;
-      inset: 0;
-      z-index: 0;
-      display: flex;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
+
+    .story-card:hover .story-cover-img {
+      transform: scale(1.05);
     }
-    .figure-slot {
-      width: 20%;
-      height: 100%;
+
+    .story-card-body {
+      padding: 16px;
       display: flex;
-      align-items: flex-end;
-      justify-content: center;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .story-card-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #ffffff;
+      transition: color 180ms ease;
+    }
+
+    .story-card:hover .story-card-title {
+      color: #fcd34d;
+    }
+
+    .story-card-summary {
+      font-size: 12px;
+      line-height: 1.5;
+      color: #94a3b8;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
       overflow: hidden;
-      transition: filter 160ms ease, transform 160ms ease, opacity 160ms ease;
     }
-    .figure-slot img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      object-position: bottom center;
-      display: block;
-    }
-    .figure-slot.is-highlighted {
-      filter: brightness(1.08) drop-shadow(0 0 18px rgba(250, 204, 21, 0.35));
-      transform: translateY(-4px) scale(1.03);
-    }
-    .figure-slot.is-dimmed {
-      filter: brightness(0.58) saturate(0.85);
-      transform: scale(0.98);
-    }
-    .figure-slot.is-neutral {
-      filter: brightness(0.92);
-    }
+
+    /* Fullscreen Landscape Player */
     #playerView {
       position: fixed;
       inset: 0;
@@ -80,6 +206,7 @@
       z-index: 50;
       background: #000000;
     }
+
     #playerView.landscape-rotated {
       inset: auto;
       top: 0;
@@ -92,30 +219,338 @@
       transform-origin: top left;
       z-index: 9999;
     }
+
+    .stage-container {
+      position: relative;
+      isolation: isolate;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      user-select: none;
+      cursor: pointer;
+    }
+
+    .layer-stack {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .layer-stack img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .layer-figures {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      display: flex;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .figure-slot {
+      width: 20%;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      overflow: hidden;
+      transition: filter 160ms ease, transform 160ms ease, opacity 160ms ease;
+    }
+
+    .figure-slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: bottom center;
+      display: block;
+    }
+
+    .figure-slot.is-highlighted {
+      filter: brightness(1.08) drop-shadow(0 0 18px rgba(250, 204, 21, 0.35));
+      transform: translateY(-4px) scale(1.03);
+    }
+
+    .figure-slot.is-dimmed {
+      filter: brightness(0.58) saturate(0.85);
+      transform: scale(0.98);
+    }
+
+    .figure-slot.is-neutral {
+      filter: brightness(0.92);
+    }
+
+    /* Top Floating Controls */
+    .top-controls {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .top-left-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .btn-back {
+      padding: 6px 12px;
+      border-radius: 9999px;
+      background: rgba(2, 6, 23, 0.65);
+      backdrop-filter: blur(8px);
+      font-size: 12px;
+      font-weight: 500;
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      transition: background-color 150ms ease;
+    }
+
+    .btn-back:hover {
+      background: rgba(15, 23, 42, 0.9);
+    }
+
+    .project-title {
+      display: none;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      background: rgba(2, 6, 23, 0.5);
+      backdrop-filter: blur(8px);
+      font-size: 12px;
+      font-weight: 500;
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    @media (min-width: 640px) {
+      .project-title {
+        display: inline-block;
+      }
+    }
+
+    .btn-restart {
+      pointer-events: auto;
+      padding: 6px 12px;
+      border-radius: 9999px;
+      background: rgba(245, 158, 11, 0.9);
+      font-size: 12px;
+      font-weight: 600;
+      color: #020617;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+      transition: background-color 150ms ease;
+    }
+
+    .btn-restart:hover {
+      background: #fbbf24;
+    }
+
+    /* Bottom Overlay */
     .dialogue-overlay {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      padding: 40px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: none;
       background: linear-gradient(180deg, rgba(7, 9, 14, 0) 0%, rgba(7, 9, 14, 0.68) 28%, rgba(7, 9, 14, 0.92) 100%);
+    }
+
+    @media (min-width: 640px) {
+      .dialogue-overlay {
+        padding: 40px 40px 24px;
+      }
+    }
+
+    .choice-panel {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 672px;
+      margin: 0 auto;
+      width: 100%;
+      padding-bottom: 4px;
+    }
+
+    .choice-btn {
+      width: 100%;
+      text-align: left;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.9);
+      color: #f1f5f9;
+      font-size: 14px;
+      font-weight: 500;
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4);
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    .choice-btn:hover {
+      background: #f59e0b;
+      color: #020617;
+    }
+
+    .ending-banner {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      max-width: 448px;
+      margin: 0 auto;
+      width: 100%;
+      background: rgba(2, 6, 23, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      border-radius: 12px;
+      padding: 10px 16px;
+    }
+
+    .ending-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: #fcd34d;
+    }
+
+    .btn-replay {
+      padding: 4px 12px;
+      border-radius: 8px;
+      background: #f59e0b;
+      font-size: 12px;
+      font-weight: 600;
+      color: #020617;
+      transition: background-color 150ms ease;
+    }
+
+    .btn-replay:hover {
+      background: #fbbf24;
+    }
+
+    .dialogue-container {
+      pointer-events: auto;
+      max-width: 896px;
+      margin: 0 auto;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .speaker-row {
+      display: flex;
+      align-items: center;
+    }
+
+    .speaker-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .speaker-badge-pov {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .speaker-badge-other {
+      background: rgba(14, 165, 233, 0.2);
+      color: #7dd3fc;
+      border: 1px solid rgba(14, 165, 233, 0.3);
+    }
+
+    .dialogue-text {
+      font-size: 14px;
+      line-height: 1.625;
+      color: #f1f5f9;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    }
+
+    @media (min-width: 640px) {
+      .dialogue-text {
+        font-size: 16px;
+      }
+    }
+
+    /* Preload Overlay */
+    .preload-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: rgba(2, 6, 23, 0.96);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 24px;
+    }
+
+    .preload-label {
+      font-size: 14px;
+      font-weight: 500;
+      color: #e2e8f0;
+    }
+
+    .preload-track {
+      width: 256px;
+      height: 8px;
+      background: #1e293b;
+      border-radius: 9999px;
+      overflow: hidden;
+    }
+
+    .preload-bar {
+      height: 100%;
+      width: 0%;
+      background: #fbbf24;
+      transition: width 150ms ease;
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col items-center justify-start p-3 sm:p-6 gap-5">
+<body>
 
   <!-- Lobby View -->
-  <section id="lobbyView" class="w-full max-w-5xl flex flex-col gap-5">
-    <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
-      <div class="flex items-center gap-3">
-        <span class="px-2.5 py-1 rounded-md bg-amber-500/15 text-amber-300 font-mono text-xs font-semibold border border-amber-500/30">story</span>
-        <h1 class="text-lg sm:text-xl font-semibold text-white">故事目录</h1>
+  <section id="lobbyView" class="lobby-view">
+    <header class="lobby-header">
+      <div class="lobby-brand">
+        <span class="brand-badge">story</span>
+        <h1 class="lobby-title">故事目录</h1>
       </div>
-      <p class="text-xs text-slate-400">故事由Gemini生成，设定可能不是。</p>
+      <p class="lobby-disclaimer">故事由Gemini生成，设定可能不是。</p>
     </header>
 
-    <div id="lobbyError" class="hidden rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-sm text-rose-200"></div>
-    <div id="storyGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    <div id="lobbyError" class="lobby-error hidden"></div>
+    <div id="storyGrid" class="story-grid"></div>
   </section>
 
-  <!-- Player View (Full-bleed stage with top-layer overlay UI) -->
+  <!-- Player View -->
   <section id="playerView" class="hidden">
-    <div id="stage" class="stage-container w-full h-full cursor-pointer">
+    <div id="stage" class="stage-container">
       <!-- z-index < 0 -->
       <div id="bgLayer" class="layer-stack"></div>
       <!-- z-index = 0 -->
@@ -130,42 +565,36 @@
       <div id="fgLayer" class="layer-stack"></div>
 
       <!-- Top Floating Controls -->
-      <div class="absolute top-3 left-3 right-3 z-40 flex items-center justify-between pointer-events-none">
-        <div class="flex items-center gap-2 pointer-events-auto">
-          <button id="btnBackLobby" type="button" class="px-3 py-1.5 rounded-full bg-slate-950/65 hover:bg-slate-900/90 backdrop-blur text-xs font-medium text-slate-200 border border-white/15 transition">
-            ← 返回目录
-          </button>
-          <h2 id="projectTitle" class="hidden sm:inline-block px-3 py-1 rounded-full bg-slate-950/50 backdrop-blur text-xs font-medium text-slate-200 border border-white/10"></h2>
+      <div class="top-controls">
+        <div class="top-left-group">
+          <button id="btnBackLobby" type="button" class="btn-back">← 返回目录</button>
+          <h2 id="projectTitle" class="project-title"></h2>
         </div>
-        <button id="btnRestart" type="button" class="pointer-events-auto px-3 py-1.5 rounded-full bg-amber-500/90 hover:bg-amber-400 text-xs font-semibold text-slate-950 shadow transition">
-          重头开始
-        </button>
+        <button id="btnRestart" type="button" class="btn-restart">重头开始</button>
       </div>
 
       <!-- Bottom Overlay: Choices / Ending / Dialogue -->
-      <div class="dialogue-overlay absolute inset-x-0 bottom-0 z-40 pt-10 pb-4 sm:pb-6 px-4 sm:px-10 flex flex-col gap-3 pointer-events-none">
-        <div id="choicePanel" class="hidden pointer-events-auto flex flex-col gap-2 max-w-2xl mx-auto w-full pb-1"></div>
+      <div class="dialogue-overlay">
+        <div id="choicePanel" class="choice-panel hidden"></div>
 
-        <div id="endingBanner" class="hidden pointer-events-auto flex items-center justify-between max-w-md mx-auto w-full bg-slate-950/85 backdrop-blur border border-amber-400/40 rounded-xl px-4 py-2.5">
-          <span class="text-xs sm:text-sm font-medium text-amber-300">剧终</span>
-          <button id="btnReplayFromEnd" type="button" class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 transition">
-            再玩一次
-          </button>
+        <div id="endingBanner" class="ending-banner hidden">
+          <span class="ending-label">剧终</span>
+          <button id="btnReplayFromEnd" type="button" class="btn-replay">再玩一次</button>
         </div>
 
-        <div id="dialogueContainer" class="pointer-events-auto max-w-4xl mx-auto w-full flex flex-col gap-1.5">
-          <div class="flex items-center">
-            <span id="speakerBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">我</span>
+        <div id="dialogueContainer" class="dialogue-container">
+          <div class="speaker-row">
+            <span id="speakerBadge" class="speaker-badge speaker-badge-pov">我</span>
           </div>
-          <p id="dialogueText" class="text-sm sm:text-base text-slate-100 leading-relaxed drop-shadow"></p>
+          <p id="dialogueText" class="dialogue-text"></p>
         </div>
       </div>
 
       <!-- One-shot Preload Overlay -->
-      <div id="preloadOverlay" class="absolute inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center gap-3 p-6">
-        <div id="preloadLabel" class="text-sm font-medium text-slate-200">正在一次性载入故事资源…</div>
-        <div class="w-64 h-2 bg-slate-800 rounded-full overflow-hidden">
-          <div id="preloadBar" class="h-full bg-amber-400 transition-all duration-150" style="width: 0%"></div>
+      <div id="preloadOverlay" class="preload-overlay">
+        <div id="preloadLabel" class="preload-label">正在一次性载入故事资源…</div>
+        <div class="preload-track">
+          <div id="preloadBar" class="preload-bar"></div>
         </div>
       </div>
     </div>
@@ -491,15 +920,14 @@
         applyUpdates(node.updates);
 
         dialogueContainer.classList.remove("hidden");
-        dialogueContainer.style.display = "";
         if (node.kind === "other") {
           speakerBadge.textContent = node.name;
-          speakerBadge.className = "inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30";
+          speakerBadge.className = "speaker-badge speaker-badge-other";
           dialogueText.textContent = node.content;
           renderStage(node.name);
         } else if (node.kind === "pov") {
           speakerBadge.textContent = "我";
-          speakerBadge.className = "inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30";
+          speakerBadge.className = "speaker-badge speaker-badge-pov";
           dialogueText.textContent = node.content;
           renderStage(null);
         } else {
@@ -521,7 +949,7 @@
         ast.branch.choices.forEach((ch) => {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "w-full text-left px-4 py-2.5 rounded-xl bg-slate-900/90 hover:bg-amber-500 hover:text-slate-950 text-slate-100 text-sm font-medium border border-amber-400/40 backdrop-blur shadow-lg transition";
+          btn.className = "choice-btn";
           btn.textContent = ch.content;
           btn.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -540,7 +968,6 @@
         speakerBadge.textContent = "";
         dialogueText.textContent = "";
         dialogueContainer.classList.add("hidden");
-        dialogueContainer.style.display = "none";
         renderStage(null);
         endingBanner.classList.remove("hidden");
       }
@@ -623,15 +1050,15 @@
         catalogStories.forEach((item) => {
           const card = document.createElement("button");
           card.type = "button";
-          card.className = "group text-left rounded-2xl border border-slate-800 bg-slate-900/80 hover:border-amber-400/60 overflow-hidden transition shadow-lg flex flex-col";
+          card.className = "story-card";
           const coverHtml = item.cover
-            ? `<div class="aspect-video w-full bg-black overflow-hidden"><img src="./${item.cover}" alt="${item.title}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" /></div>`
-            : `<div class="aspect-video w-full bg-black"></div>`;
+            ? `<div class="story-cover-wrap"><img src="./${item.cover}" alt="${item.title}" class="story-cover-img" /></div>`
+            : `<div class="story-cover-wrap"></div>`;
           card.innerHTML = `
             ${coverHtml}
-            <div class="p-4 flex flex-col gap-1.5">
-              <h2 class="text-base font-semibold text-white group-hover:text-amber-300 transition">${item.title || item.id}</h2>
-              ${item.summary ? `<p class="text-xs text-slate-400 line-clamp-2">${item.summary}</p>` : ""}
+            <div class="story-card-body">
+              <h2 class="story-card-title">${item.title || item.id}</h2>
+              ${item.summary ? `<p class="story-card-summary">${item.summary}</p>` : ""}
             </div>
           `;
           card.addEventListener("click", () => {
