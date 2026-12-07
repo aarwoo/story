@@ -1,4 +1,4 @@
-name: Unzip Story Archive & Deploy Pages
+name: Unzip Story Package & Deploy Pages
 
 on:
   push:
@@ -15,47 +15,90 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  unzip-and-build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip archives and remove zip files
+      - name: Unzip packages and merge stories.json
         run: |
           python3 - << 'EOF'
-          import os, zipfile
+          import json, os, shutil, zipfile
 
-          changed = False
+          zip_files = []
           for root, dirs, files in os.walk("."):
               dirs[:] = [d for d in dirs if d != ".git"]
               for name in files:
-                  if not name.lower().endswith(".zip"):
-                      continue
-                  zip_path = os.path.join(root, name)
-                  print(f"Extracting: {zip_path}")
-                  with zipfile.ZipFile(zip_path, "r") as zf:
-                      for member in zf.infolist():
-                          if member.filename.startswith("__MACOSX/") or "/__MACOSX/" in member.filename:
-                              continue
-                          zf.extract(member, root)
-                  os.remove(zip_path)
-                  changed = True
+                  if name.lower().endswith(".zip"):
+                      zip_files.append(os.path.join(root, name))
 
-          if not changed:
-              print("No zip files found.")
+          if not zip_files:
+              print("No zip files found, skipping extraction.")
+              raise SystemExit(0)
+
+          stories_path = "stories.json"
+          if os.path.exists(stories_path):
+              with open(stories_path, "r", encoding="utf-8") as f:
+                  root_data = json.load(f)
+          else:
+              root_data = {"stories": []}
+
+          if not isinstance(root_data.get("stories"), list):
+              root_data["stories"] = []
+
+          def upsert_story(entry):
+              sid = entry.get("id")
+              if not sid:
+                  return
+              for item in root_data["stories"]:
+                  if item.get("id") == sid:
+                      item.update(entry)
+                      return
+              root_data["stories"].append(entry)
+
+          json_touched = False
+          for zp in sorted(zip_files):
+              print(f"Processing {zp}...")
+              with zipfile.ZipFile(zp, "r") as zf:
+                  for info in zf.infolist():
+                      if info.is_dir():
+                          continue
+                      rel = info.filename.lstrip("/")
+                      if not rel or rel.startswith("__MACOSX/") or ".." in rel.split("/"):
+                          continue
+                      if rel == "stories.json":
+                          inc = json.loads(zf.read(info).decode("utf-8"))
+                          for entry in inc.get("stories", []):
+                              if isinstance(entry, dict):
+                                  upsert_story(entry)
+                                  json_touched = True
+                          continue
+                      if rel.endswith("/meta.json") and rel.count("/") == 1:
+                          entry = json.loads(zf.read(info).decode("utf-8"))
+                          if isinstance(entry, dict):
+                              upsert_story(entry)
+                              json_touched = True
+                      os.makedirs(os.path.dirname(rel) or ".", exist_ok=True)
+                      with zf.open(info) as src, open(rel, "wb") as dst:
+                          shutil.copyfileobj(src, dst)
+              os.remove(zp)
+
+          if json_touched:
+              with open(stories_path, "w", encoding="utf-8") as f:
+                  json.dump(root_data, f, ensure_ascii=False, indent=2)
+                  f.write("\n")
           EOF
 
-      - name: Commit extracted files if changed
+      - name: Commit extracted files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: auto unzip archive and remove zip [skip ci]"
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: unzip story package and merge stories.json [skip ci]"
             git push
           fi
 
@@ -67,6 +110,13 @@ jobs:
         with:
           path: "."
 
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: unzip-and-build
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
