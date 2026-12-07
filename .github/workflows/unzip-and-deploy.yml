@@ -21,7 +21,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip packages and merge stories.json
+      - name: Unzip packages, merge stories.json & build manifests
         run: |
           python3 - << 'EOF'
           import json, os, shutil, zipfile
@@ -88,6 +88,17 @@ jobs:
               with open(stories_path, "w", encoding="utf-8") as f:
                   json.dump(root_data, f, ensure_ascii=False, indent=2)
                   f.write("\n")
+
+          for sid in sorted(os.listdir(".")):
+              sdir, gdir = os.path.join(sid, "story"), os.path.join(sid, "gallery")
+              if os.path.isdir(sdir):
+                  m = {
+                      "story": sorted(f[:-6] for f in os.listdir(sdir) if f.endswith(".story")),
+                      "gallery": sorted(f[:-5] for f in os.listdir(gdir) if f.endswith(".webp")) if os.path.isdir(gdir) else [],
+                  }
+                  with open(os.path.join(sid, "manifest.json"), "w", encoding="utf-8") as mf:
+                      json.dump(m, mf, ensure_ascii=False, indent=2)
+                      mf.write("\n")
           EOF
 
       - name: Commit extracted files
@@ -98,7 +109,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
-            git commit -m "chore: unzip story package and merge stories.json [skip ci]"
+            git commit -m "chore: unzip story package, merge stories.json & update manifests [skip ci]"
             git push
           fi
 
