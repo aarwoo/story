@@ -1227,6 +1227,8 @@
           btn.textContent = ch.content;
           btn.addEventListener("click", async (e) => {
             e.stopPropagation();
+            enterFullscreenLandscape();
+            acquireWakeLock();
             if (!runtime.bundle.stories[ch.file]) {
               btn.disabled = true;
               try {
@@ -1257,8 +1259,33 @@
       }
     }
 
+    let wakeLockSentinel = null;
+
+    async function acquireWakeLock() {
+      try {
+        if (!("wakeLock" in navigator) || playerView.classList.contains("hidden")) return;
+        if (wakeLockSentinel) return;
+        wakeLockSentinel = await navigator.wakeLock.request("screen");
+        wakeLockSentinel.addEventListener("release", () => {
+          wakeLockSentinel = null;
+        });
+      } catch (_) {}
+    }
+
+    async function releaseWakeLock() {
+      try {
+        if (wakeLockSentinel) {
+          await wakeLockSentinel.release();
+          wakeLockSentinel = null;
+        }
+      } catch (_) {}
+    }
+
     function advanceStory() {
-      if (!runtime.bundle || runtime.inBranch || runtime.ended || playerView.classList.contains("hidden")) return;
+      if (!runtime.bundle || playerView.classList.contains("hidden")) return;
+      enterFullscreenLandscape();
+      acquireWakeLock();
+      if (runtime.inBranch || runtime.ended) return;
       runtime.stepIndex++;
       renderCurrentStep();
     }
@@ -1267,6 +1294,8 @@
       lobbyView.classList.add("hidden");
       playerView.classList.remove("hidden");
       document.body.classList.add("overflow-hidden");
+      enterFullscreenLandscape();
+      acquireWakeLock();
       syncLandscapeMode();
       document.getElementById("projectTitle").textContent = storyMeta.title || storyMeta.id;
 
@@ -1323,6 +1352,7 @@
     }
 
     function showLobby(pushHistory = true) {
+      releaseWakeLock();
       playerView.classList.add("hidden");
       playerView.classList.remove("landscape-rotated");
       document.body.classList.remove("overflow-hidden");
@@ -1571,6 +1601,8 @@
     });
     document.getElementById("btnReplayFromEnd").addEventListener("click", (e) => {
       e.stopPropagation();
+      enterFullscreenLandscape();
+      acquireWakeLock();
       if (!runtime.bundle) return;
       clearStoryProgress(runtime.bundle.id);
       runtime.currentStory = "index";
@@ -1613,6 +1645,12 @@
       } catch (_) {}
     }
 
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && !playerView.classList.contains("hidden")) {
+        acquireWakeLock();
+        syncLandscapeMode();
+      }
+    });
     window.addEventListener("resize", syncLandscapeMode);
     window.addEventListener("orientationchange", syncLandscapeMode);
     document.addEventListener("fullscreenchange", syncLandscapeMode);
