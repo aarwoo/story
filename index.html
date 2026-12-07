@@ -641,13 +641,22 @@
           while (j < lines.length) {
             const contentLine = lines[j];
             const fileLine = lines[j + 1];
-            if (!contentLine) {
+            if (!contentLine || contentLine.trim().length === 0) {
               throw new Error(`${fileName}.story:${j + 1} 分支选项内容为空`);
             }
-            if (fileLine === undefined || !fileLine.startsWith(" ") || fileLine.slice(1).length === 0) {
+            if (
+              fileLine === undefined ||
+              !fileLine.startsWith(" ") ||
+              fileLine.startsWith("  ") ||
+              fileLine.slice(1).trim().length === 0 ||
+              fileLine.slice(1).includes("|")
+            ) {
               throw new Error(`${fileName}.story:${j + 2} 分支目标行格式错误`);
             }
             const target = fileLine.slice(1);
+            if (target !== target.trim()) {
+              throw new Error(`${fileName}.story:${j + 2} 分支目标文件名不能包含首尾空格`);
+            }
             choices.push({ content: contentLine, file: target });
             referencedStories.add(target);
             j += 2;
