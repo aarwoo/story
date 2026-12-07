@@ -4,7 +4,8 @@
       "id": "rainy_station",
       "title": "雨夜末班车",
       "summary": "深夜十一点四十的空荡站台，一场临时起意的避雨。",
-      "cover": "rainy_station/gallery/station_rain.webp"
+      "cover": "rainy_station/gallery/station_rain.webp",
+      "tags": ["日常", "雨夜", "短篇"]
     }
   ]
 }
