@@ -1,7 +1,8 @@
 2Bob:bob
 4Jeff:jeff
 ,lab_office
-^:「Jeff，真不是我故意写怪东西，您看这行命令——」我当场敲下编译指令，准备演示那个 `#pragma` 启动游戏的彩蛋。
+^:「Jeff，真不是我故意写怪东西，您看这行命令——」
+@旁白:我当场敲下编译指令，准备演示那个 `#pragma` 启动游戏的彩蛋。
 'warning_fg
 @编译器:检测到演示模式。已为您跳过 `/usr/games/hack`，直接启动 Emacs 汉诺塔第 9 层。
 @Jeff:哦？当年 Paul Rubin 在早期 GCC 里塞的那个汉诺塔彩蛋吗？我记得那年大家都觉得 ANSI 标准对 `#pragma` 写得太敷衍。
