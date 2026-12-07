@@ -1,0 +1,72 @@
+name: Unzip Story Archive & Deploy Pages
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip archives and remove zip files
+        run: |
+          python3 - << 'EOF'
+          import os, zipfile
+
+          changed = False
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d != ".git"]
+              for name in files:
+                  if not name.lower().endswith(".zip"):
+                      continue
+                  zip_path = os.path.join(root, name)
+                  print(f"Extracting: {zip_path}")
+                  with zipfile.ZipFile(zip_path, "r") as zf:
+                      for member in zf.infolist():
+                          if member.filename.startswith("__MACOSX/") or "/__MACOSX/" in member.filename:
+                              continue
+                          zf.extract(member, root)
+                  os.remove(zip_path)
+                  changed = True
+
+          if not changed:
+              print("No zip files found.")
+          EOF
+
+      - name: Commit extracted files if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: auto unzip archive and remove zip [skip ci]"
+            git push
+          fi
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "."
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
