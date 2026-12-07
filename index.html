@@ -212,6 +212,31 @@
       font-weight: 600;
     }
 
+    .tag-mode-toggle {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 9999px;
+      border: 1px solid #334155;
+      background: rgba(15, 23, 42, 0.9);
+      padding: 2px;
+      margin-left: auto;
+    }
+
+    .tag-mode-btn {
+      padding: 3px 10px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #94a3b8;
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    .tag-mode-btn.is-active {
+      background: rgba(245, 158, 11, 0.22);
+      color: #fcd34d;
+      font-weight: 600;
+    }
+
     .empty-filter-hint {
       padding: 28px 16px;
       text-align: center;
@@ -487,22 +512,6 @@
       }
     }
 
-    .btn-restart {
-      pointer-events: auto;
-      padding: 6px 12px;
-      border-radius: 9999px;
-      background: rgba(245, 158, 11, 0.9);
-      font-size: 12px;
-      font-weight: 600;
-      color: #020617;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
-      transition: background-color 150ms ease;
-    }
-
-    .btn-restart:hover {
-      background: #fbbf24;
-    }
-
     /* Bottom Overlay */
     .dialogue-overlay {
       position: absolute;
@@ -720,7 +729,6 @@
           <button id="btnBackLobby" type="button" class="btn-back">← 返回目录</button>
           <h2 id="projectTitle" class="project-title"></h2>
         </div>
-        <button id="btnRestart" type="button" class="btn-restart">重头开始</button>
       </div>
 
       <!-- Bottom Overlay: Choices / Ending / Dialogue -->
@@ -1255,10 +1263,11 @@
     }
 
     // =========================================================================
-    // 5. Lobby Rendering: History + Tag Filter + Story Grid
+    // 5. Lobby Rendering: History + Multi-Tag Filter (AND/OR) + Story Grid
     // =========================================================================
     let catalogStories = [];
-    let selectedTag = null;
+    let selectedTags = new Set();
+    let tagFilterMode = "and";
 
     function getStoryTags(item) {
       return Array.isArray(item.tags) ? item.tags.filter((t) => typeof t === "string" && t.trim().length > 0) : [];
@@ -1323,23 +1332,23 @@
 
       bar.innerHTML = "";
       if (allTags.length === 0) {
-        selectedTag = null;
+        selectedTags.clear();
         bar.classList.add("hidden");
         return;
       }
 
-      if (selectedTag && !seen.has(selectedTag)) {
-        selectedTag = null;
-      }
+      Array.from(selectedTags).forEach((t) => {
+        if (!seen.has(t)) selectedTags.delete(t);
+      });
 
       bar.classList.remove("hidden");
 
       const allBtn = document.createElement("button");
       allBtn.type = "button";
-      allBtn.className = `tag-filter-btn${selectedTag === null ? " is-active" : ""}`;
+      allBtn.className = `tag-filter-btn${selectedTags.size === 0 ? " is-active" : ""}`;
       allBtn.textContent = "全部";
       allBtn.addEventListener("click", () => {
-        selectedTag = null;
+        selectedTags.clear();
         renderLobby();
       });
       bar.appendChild(allBtn);
@@ -1347,22 +1356,61 @@
       allTags.forEach((tag) => {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = `tag-filter-btn${selectedTag === tag ? " is-active" : ""}`;
+        btn.className = `tag-filter-btn${selectedTags.has(tag) ? " is-active" : ""}`;
         btn.textContent = tag;
         btn.addEventListener("click", () => {
-          selectedTag = selectedTag === tag ? null : tag;
+          if (selectedTags.has(tag)) {
+            selectedTags.delete(tag);
+          } else {
+            selectedTags.add(tag);
+          }
           renderLobby();
         });
         bar.appendChild(btn);
       });
+
+      const modeToggle = document.createElement("div");
+      modeToggle.className = "tag-mode-toggle";
+      modeToggle.setAttribute("role", "group");
+      modeToggle.setAttribute("aria-label", "标签筛选模式");
+
+      const andBtn = document.createElement("button");
+      andBtn.type = "button";
+      andBtn.className = `tag-mode-btn${tagFilterMode === "and" ? " is-active" : ""}`;
+      andBtn.textContent = "同时匹配";
+      andBtn.addEventListener("click", () => {
+        if (tagFilterMode === "and") return;
+        tagFilterMode = "and";
+        renderLobby();
+      });
+
+      const orBtn = document.createElement("button");
+      orBtn.type = "button";
+      orBtn.className = `tag-mode-btn${tagFilterMode === "or" ? " is-active" : ""}`;
+      orBtn.textContent = "任一匹配";
+      orBtn.addEventListener("click", () => {
+        if (tagFilterMode === "or") return;
+        tagFilterMode = "or";
+        renderLobby();
+      });
+
+      modeToggle.appendChild(andBtn);
+      modeToggle.appendChild(orBtn);
+      bar.appendChild(modeToggle);
     }
 
     function renderStoryGrid() {
       const grid = document.getElementById("storyGrid");
       grid.innerHTML = "";
 
-      const filtered = selectedTag
-        ? catalogStories.filter((item) => getStoryTags(item).includes(selectedTag))
+      const activeTags = Array.from(selectedTags);
+      const filtered = activeTags.length > 0
+        ? catalogStories.filter((item) => {
+            const tags = getStoryTags(item);
+            return tagFilterMode === "and"
+              ? activeTags.every((t) => tags.includes(t))
+              : activeTags.some((t) => tags.includes(t));
+          })
         : catalogStories;
 
       if (filtered.length === 0) {
@@ -1445,7 +1493,7 @@
       e.stopPropagation();
       showLobby(true);
     });
-    document.getElementById("btnRestart").addEventListener("click", (e) => {
+    document.getElementById("btnReplayFromEnd").addEventListener("click", (e) => {
       e.stopPropagation();
       if (!runtime.bundle) return;
       clearStoryProgress(runtime.bundle.id);
@@ -1455,10 +1503,6 @@
       runtime.inBranch = false;
       runtime.ended = false;
       renderCurrentStep();
-    });
-    document.getElementById("btnReplayFromEnd").addEventListener("click", (e) => {
-      e.stopPropagation();
-      document.getElementById("btnRestart").click();
     });
     window.addEventListener("popstate", () => {
       const params = new URLSearchParams(window.location.search);
