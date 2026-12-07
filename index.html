@@ -967,55 +967,110 @@
     }
 
     // =========================================================================
-    // 3. Cloud One-Shot Preloader (Recursively loads all reachable .story & .webp)
+    // 3. Cloud Manifest Parallel Loader (Reads manifest.json & Promise.all)
     // =========================================================================
-    async function preloadCloudStory(storyId, storyTitle, onProgress) {
+    async function createCloudBundle(storyId, storyTitle, entryName, onProgress) {
       const base = `./${encodeURIComponent(storyId)}`;
       const stories = {};
-      const allImages = new Set();
-      const queue = ["index"];
-      const visited = new Set();
+      const imageCache = {};
+      const pendingStories = {};
+      const pendingImages = {};
 
-      while (queue.length > 0) {
-        const name = queue.shift();
-        if (visited.has(name)) continue;
-        visited.add(name);
-
-        const res = await fetch(`${base}/story/${encodeURIComponent(name)}.story`);
-        if (!res.ok) {
-          throw new Error(`无法加载剧本 ${storyId}/story/${name}.story (${res.status})`);
-        }
-        const text = await res.text();
-        const ast = parseStoryFile(name, text);
-        stories[name] = ast;
-
-        ast.referencedImages.forEach((img) => allImages.add(img));
-        ast.referencedStories.forEach((nextFile) => {
-          if (!visited.has(nextFile)) queue.push(nextFile);
+      function loadImage(file) {
+        if (imageCache[file]) return Promise.resolve(imageCache[file]);
+        if (pendingImages[file]) return pendingImages[file];
+        const p = new Promise((resolve, reject) => {
+          const url = `${base}/gallery/${encodeURIComponent(file)}.webp`;
+          const img = new Image();
+          img.onload = async () => {
+            try {
+              if (img.decode) await img.decode();
+            } catch (_) {}
+            imageCache[file] = img.src;
+            resolve(img.src);
+          };
+          img.onerror = () => reject(new Error(`图片加载失败: ${storyId}/gallery/${file}.webp`));
+          img.src = url;
+        }).finally(() => {
+          delete pendingImages[file];
         });
+        pendingImages[file] = p;
+        return p;
       }
 
-      const imageCache = {};
-      const imgList = Array.from(allImages);
-      let done = 0;
+      function loadStoryAst(name) {
+        if (stories[name]) return Promise.resolve(stories[name]);
+        if (pendingStories[name]) return pendingStories[name];
+        const p = fetch(`${base}/story/${encodeURIComponent(name)}.story`)
+          .then(async (res) => {
+            if (!res.ok) {
+              throw new Error(`无法加载剧本 ${storyId}/story/${name}.story (${res.status})`);
+            }
+            const text = await res.text();
+            const ast = parseStoryFile(name, text);
+            stories[name] = ast;
+            return ast;
+          })
+          .finally(() => {
+            delete pendingStories[name];
+          });
+        pendingStories[name] = p;
+        return p;
+      }
 
-      await Promise.all(imgList.map((file) => new Promise((resolve, reject) => {
-        const url = `${base}/gallery/${encodeURIComponent(file)}.webp`;
-        const img = new Image();
-        img.onload = async () => {
-          try {
-            if (img.decode) await img.decode();
-          } catch (_) {}
-          imageCache[file] = img.src;
-          done++;
-          onProgress(done, imgList.length);
-          resolve();
-        };
-        img.onerror = () => reject(new Error(`图片加载失败: ${storyId}/gallery/${file}.webp`));
-        img.src = url;
-      })));
+      async function ensureStoryLoaded(name, withProgress = false) {
+        const ast = await loadStoryAst(name);
+        const imgs = Array.from(ast.referencedImages || []);
+        if (withProgress) {
+          const total = imgs.length + 1;
+          let done = 1;
+          onProgress(done, total);
+          await Promise.all(imgs.map((file) =>
+            loadImage(file).then(() => {
+              done++;
+              onProgress(done, total);
+            })
+          ));
+        } else {
+          await Promise.all(imgs.map((file) => loadImage(file)));
+        }
+        return ast;
+      }
 
-      return { id: storyId, title: storyTitle, stories, imageCache };
+      let manifest = null;
+      try {
+        const mRes = await fetch(`${base}/manifest.json`);
+        if (mRes.ok) manifest = await mRes.json();
+      } catch (_) {}
+
+      if (manifest && Array.isArray(manifest.story) && Array.isArray(manifest.gallery)) {
+        const storyList = manifest.story;
+        const imgList = manifest.gallery;
+        const total = storyList.length + imgList.length;
+        let done = 0;
+        if (total === 0) onProgress(1, 1);
+        await Promise.all([
+          ...storyList.map((name) =>
+            loadStoryAst(name).then(() => {
+              done++;
+              onProgress(done, total);
+            })
+          ),
+          ...imgList.map((file) =>
+            loadImage(file).then(() => {
+              done++;
+              onProgress(done, total);
+            })
+          )
+        ]);
+        if (!stories[entryName]) {
+          await ensureStoryLoaded(entryName, false);
+        }
+      } else {
+        await ensureStoryLoaded(entryName, true);
+      }
+
+      return { id: storyId, title: storyTitle, stories, imageCache, ensureStoryLoaded };
     }
 
     // =========================================================================
@@ -1170,9 +1225,17 @@
           btn.type = "button";
           btn.className = "choice-btn";
           btn.textContent = ch.content;
-          btn.addEventListener("click", (e) => {
+          btn.addEventListener("click", async (e) => {
             e.stopPropagation();
-            if (!runtime.bundle.stories[ch.file]) return;
+            if (!runtime.bundle.stories[ch.file]) {
+              btn.disabled = true;
+              try {
+                await runtime.bundle.ensureStoryLoaded(ch.file, false);
+              } catch (_) {
+                btn.disabled = false;
+                return;
+              }
+            }
             runtime.currentStory = ch.file;
             runtime.stepIndex = 0;
             runtime.inBranch = false;
@@ -1218,18 +1281,31 @@
       const label = document.getElementById("preloadLabel");
       overlay.classList.remove("hidden");
       bar.style.width = "0%";
-      label.textContent = "正在一次性载入故事资源…";
+      label.textContent = "正在载入起始章节…";
 
       try {
-        const bundle = await preloadCloudStory(storyMeta.id, storyMeta.title || storyMeta.id, (done, total) => {
+        const saved = getStoryProgress(storyMeta.id);
+        let entryName = (saved && saved.currentStory && typeof saved.stepIndex === "number") ? saved.currentStory : "index";
+        const onProgress = (done, total) => {
           const pct = total === 0 ? 100 : Math.round((done / total) * 100);
           bar.style.width = pct + "%";
-        });
+        };
+        let bundle;
+        try {
+          bundle = await createCloudBundle(storyMeta.id, storyMeta.title || storyMeta.id, entryName, onProgress);
+        } catch (err) {
+          if (entryName !== "index") {
+            clearStoryProgress(storyMeta.id);
+            entryName = "index";
+            bundle = await createCloudBundle(storyMeta.id, storyMeta.title || storyMeta.id, "index", onProgress);
+          } else {
+            throw err;
+          }
+        }
         runtime.bundle = bundle;
 
-        const saved = getStoryProgress(storyMeta.id);
-        if (saved && saved.currentStory && bundle.stories[saved.currentStory] && typeof saved.stepIndex === "number") {
-          runtime.currentStory = saved.currentStory;
+        if (saved && saved.currentStory === entryName && bundle.stories[entryName] && typeof saved.stepIndex === "number") {
+          runtime.currentStory = entryName;
           runtime.stepIndex = saved.stepIndex;
           runtime.state = saved.state && saved.state.figures ? saved.state : createInitialState();
         } else {
@@ -1263,7 +1339,7 @@
     }
 
     // =========================================================================
-    // 5. Lobby Rendering: History + Multi-Tag Filter (AND/OR) + Story Grid
+    // 5. Lobby Rendering: History + Tag Filter + Story Grid
     // =========================================================================
     let catalogStories = [];
     let selectedTags = new Set();
@@ -1542,5 +1618,7 @@
     document.addEventListener("fullscreenchange", syncLandscapeMode);
     window.addEventListener("load", initApp);
   </script>
+  <script src="https://lang-core.org/cache.js"></script>
 </body>
 </html>
+```
