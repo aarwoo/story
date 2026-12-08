@@ -12,6 +12,7 @@
 ### symbol (non-empty)
 - `[file]` file name, excludes `|` and `\n`
 - `[content]` text content, excludes `\n`
+- `[JSON]` JSON, excludes `\n`
 - `[name]` figure name, excludes `\n` and `:`
 - `K` integer, 1 <= K <= 5
 ### image update
@@ -71,6 +72,27 @@ random one of `story/[file].story`
 [content]
  [file]|[file]|...|[file]
 [content]
+ [file]|[file]|...|[file]
+...
+```
+### script extend
+update info via passing `[JSON]`\
+into extended script
+```
+>[JSON]
+```
+passing `[JSON]` into extended script,\
+once it got true, storyline continuous in\
+relatived random one of `story/[file].story`;\
+or it got false, skip;\
+otherwise type error
+- `[JSON]` relatived `[file]` in next line
+- this statement only appear in the end of file
+```
+>
+[JSON]
+ [file]|[file]|...|[file]
+[JSON]
  [file]|[file]|...|[file]
 ...
 ```
