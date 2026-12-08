@@ -1,16 +1,17 @@
->{"op":"new_round"}
-,salmon_casino
-1Referee:referee
-4Peer:peer
-@旁白:第 ${"key":"round"}$ 轮（${"key":"seat"}$）| 你的 Scope：${"key":"yScope"}$ | Peer：${"key":"pScope"}$ | Target：${"key":"target"}$ | 种子：[${"key":"seeds"}$] | 手牌：${"key":"hand"}$ 张
-@Peer:Target 是 ${"key":"target"}$，千万别让余数撞上去，不然乘算符号会反转。你打算怎么出？
-^:让我想想这轮怎么打……
+>{"op":"next_night"}
+,room_bg
+'table_fg
+1阿哨:referee
+4林策:peer
+@旁白:第 ${"key":"round"}$ 轮（${"key":"seat"}$）| 你的筹码：${"key":"chips"}$ | 林策：${"key":"rival"}$ | 阿哨剩余耐性：${"key":"patience"}$ 格
+@林策:桌面上的四个蓝数字又跳了一轮。我看你刚才握牌的指节有点紧——这把打算怎么跟？
+^:这手牌得好好掂量一下……
 ^:
-稳扎稳打出 7 张牌（避开 KYC 惩罚）
- play_safe
-梭哈 12 张触发超额赠卡（顺便赌一把野生动物不冲进来）
- play_greedy|play_seagull|play_cat
-省着点花，只出 3 张牌试探一下
- play_kyc_low
-不打了，直接拍下红色 VENT 按钮喷裁判！
- vent_nice|vent_reverse|vent_snap|vent_monkey
+稳着来，挑几张稳妥的加法牌试水
+ play_steady
+干脆把手里的大牌全押上去赌一把
+ play_bold|event_seagull|event_cat
+舍不得出牌，只丢两三张出去糊弄一下
+ play_stingy
+不跟了，一巴掌拍响桌角的红铜投诉铃！
+ bell_bluff|bell_swap|bell_monkey

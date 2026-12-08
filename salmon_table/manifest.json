@@ -1,15 +1,26 @@
 {
   "story": [
+    "bell_bluff",
+    "bell_monkey",
+    "bell_swap",
+    "end_alarm",
     "end_draw",
     "end_fail",
+    "end_lose",
     "end_violation",
     "end_win",
+    "event_cat",
+    "event_seagull",
     "index",
+    "play_bold",
     "play_cat",
     "play_greedy",
     "play_kyc_low",
     "play_safe",
     "play_seagull",
+    "play_steady",
+    "play_stingy",
+    "referee_snap",
     "round_hub",
     "sudden_death",
     "vent_monkey",
@@ -22,6 +33,8 @@
     "monkey",
     "peer",
     "referee",
-    "salmon_casino"
+    "room_bg",
+    "salmon_casino",
+    "table_fg"
   ]
 }

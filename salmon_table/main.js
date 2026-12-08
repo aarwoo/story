@@ -1,133 +1,92 @@
 const state = {
-  yScope: 0,
-  pScope: 0,
-  round: 0,
-  target: 3,
-  seeds: [2, 5, 7, 8],
-  hand: 16,
-  ventCount: 0,
+  chips: 120,
+  rival: 120,
+  nightRound: 0,
+  patience: 3,
+  lastGain: 0,
   swapped: false,
-  lastDeltaY: 0,
-  lastDeltaP: 0
+  leakedHint: false
 };
-
-function rollSeeds() {
-  state.seeds = [0, 1, 2, 3].map(() => Math.floor(Math.random() * 10));
-  state.target = Math.floor(Math.random() * 10);
-}
-
-function buyCost(empty) {
-  if (empty <= 0) return 0;
-  if (empty <= 12) return 10 * empty;
-  return Math.round(2 * Math.exp(empty - 8));
-}
 
 function update(data) {
   if (!data || typeof data.op !== "string") return;
   switch (data.op) {
-    case "new_round":
-      state.round += 1;
-      rollSeeds();
-      if (state.hand <= 5) {
-        const empty = 16 - state.hand;
-        state.yScope -= buyCost(empty);
-        state.hand = 16;
-      }
+    case "next_night":
+      state.nightRound += 1;
       break;
-    case "play_safe": {
-      const dy = 13500 + Math.floor(Math.random() * 4500);
-      const dp = 7000 + Math.floor(Math.random() * 4500);
-      state.lastDeltaY = dy;
-      state.lastDeltaP = dp;
-      state.yScope += dy;
-      state.pScope += dp;
-      state.hand = Math.max(0, state.hand - 7);
+    case "play_steady": {
+      const gain = 55 + Math.floor(Math.random() * 25);
+      state.lastGain = gain;
+      state.chips += gain;
+      state.rival += 25 + Math.floor(Math.random() * 20);
       break;
     }
-    case "play_greedy": {
-      const swing = Math.random() < 0.72;
-      const dy = swing ? 23000 + Math.floor(Math.random() * 7000) : -12000;
-      const dp = swing ? -(11000 + Math.floor(Math.random() * 6000)) : 16000;
-      state.lastDeltaY = dy;
-      state.lastDeltaP = dp;
-      state.yScope += dy;
-      state.pScope += dp;
-      state.hand = Math.min(16, Math.max(0, state.hand - 12) + 4);
+    case "play_bold": {
+      const lucky = Math.random() < 0.7;
+      const gain = lucky ? 110 + Math.floor(Math.random() * 45) : -65;
+      state.lastGain = gain;
+      state.chips += gain;
+      state.rival += lucky ? -55 : 70;
       break;
     }
-    case "play_kyc_low": {
-      state.lastDeltaY = -10039;
-      state.lastDeltaP = 9800;
-      state.yScope -= 10039;
-      state.pScope += 9800;
-      state.hand = 16;
+    case "play_stingy":
+      state.lastGain = -85;
+      state.chips -= 85;
+      state.rival += 45;
       break;
-    }
-    case "seagull": {
-      state.yScope = Math.abs(state.yScope) + 6000;
-      state.pScope = Math.abs(state.pScope);
+    case "seagull":
+      state.chips = Math.abs(state.chips) + 40;
+      state.rival = Math.abs(state.rival);
       break;
-    }
-    case "cat": {
-      const dy = 14000;
-      const dp = -9000;
-      state.lastDeltaY = dy;
-      state.lastDeltaP = dp;
-      state.yScope += dy;
-      state.pScope += dp;
+    case "cat":
+      state.chips += 75;
+      state.rival -= 45;
       break;
-    }
-    case "vent_nice":
-      state.ventCount += 1;
-      state.yScope += 200;
-      state.pScope -= 200;
+    case "bell_bluff":
+      state.patience -= 1;
+      state.chips += 20;
+      state.rival -= 20;
       break;
-    case "vent_reverse": {
-      state.ventCount += 1;
-      const tmp = state.yScope;
-      state.yScope = state.pScope;
-      state.pScope = tmp;
+    case "bell_swap": {
+      state.patience -= 1;
+      const tmp = state.chips;
+      state.chips = state.rival;
+      state.rival = tmp;
       state.swapped = !state.swapped;
       break;
     }
-    case "vent_snap":
-      state.ventCount = 0;
-      state.yScope -= 10039;
-      state.pScope -= 10039;
-      state.hand = 16;
+    case "referee_snap":
+      state.patience = 3;
+      state.chips -= 95;
+      state.rival -= 95;
       break;
-    case "vent_replay":
-      state.ventCount = 0;
-      state.yScope += state.lastDeltaY;
-      state.pScope += state.lastDeltaP;
+    case "monkey_chaos":
+      state.chips = 460;
       break;
-    case "monkey_violation":
-      state.yScope = 97500;
-      break;
-    case "sudden_death":
-      state.yScope += 28000;
-      state.pScope += 24000;
+    case "final_push":
+      state.chips += 130;
+      state.rival += 110;
       break;
   }
 }
 
 function check(data) {
   if (!data || typeof data.cond !== "string") return false;
-  const y = state.yScope;
-  const p = state.pScope;
+  const c = state.chips;
+  const r = state.rival;
   switch (data.cond) {
-    case "violation":
-      return Math.abs(y) > 96000 || Math.abs(p) > 96000;
+    case "alarm":
+      return c > 450 || r > 450;
     case "draw":
-      return (y >= 64000 && p >= 64000) || (y <= -64000 && p <= -64000);
+      return (c >= 300 && r >= 300) || (c <= 0 && r <= 0);
     case "win":
-      return y >= 64000 || p <= -64000;
-    case "fail":
-      return y <= -64000 || p >= 64000;
-    case "round_ge":
-      return state.round >= Number(data.val || 5);
-    case "referee_snap":
-      return state.ventCount >= 3;
+      return c >= 300 || r <= 0;
+    case "lose":
+      return c <= 0 || r >= 300;
+    case "snap":
+      return state.patience <= 0;
+    case "late":
+      return state.nightRound >= 5;
     case "true":
       return true;
     default:
@@ -138,26 +97,18 @@ function check(data) {
 function info(data) {
   if (!data || typeof data.key !== "string") return "";
   switch (data.key) {
-    case "yScope":
-      return String(state.yScope);
-    case "pScope":
-      return String(state.pScope);
+    case "chips":
+      return String(state.chips);
+    case "rival":
+      return String(state.rival);
     case "round":
-      return String(state.round);
-    case "target":
-      return String(state.target);
-    case "seeds":
-      return state.seeds.join(" · ");
-    case "hand":
-      return String(state.hand);
-    case "ventCount":
-      return String(state.ventCount);
-    case "lastDeltaY":
-      return (state.lastDeltaY >= 0 ? "+" : "") + String(state.lastDeltaY);
-    case "lastDeltaP":
-      return (state.lastDeltaP >= 0 ? "+" : "") + String(state.lastDeltaP);
+      return String(state.nightRound);
+    case "gain":
+      return (state.lastGain >= 0 ? "+" : "") + String(state.lastGain);
+    case "patience":
+      return String(Math.max(0, state.patience));
     case "seat":
-      return state.swapped ? "你和对面刚互换过座位" : "常规对坐";
+      return state.swapped ? "对调后的座位" : "原来的位置";
     default:
       return "";
   }
