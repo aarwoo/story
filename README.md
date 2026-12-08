@@ -4,10 +4,12 @@
 ```
 [title]-|gallery
         |story
+        |main.js
 ```
 `[title]` this story name\
 `[title]/gallery` gallery for `[title]`\
-`[title]/story` `story` code for `[title]`
+`[title]/story` `story` code for `[title]`\
+`[title]/main.js` script for `[title]`
 ## definition
 ### symbol (non-empty)
 - `[file]` file name, excludes `|` and `\n`
@@ -75,13 +77,14 @@ random one of `story/[file].story`
  [file]|[file]|...|[file]
 ...
 ```
-### script extend
+### script
 update info via passing `[JSON]`\
-into extended script
+into function `update` in `main.js`
 ```
 >[JSON]
 ```
-passing `[JSON]` into extended script,\
+passing `[JSON]` into\
+function `check` in `main.js`,\
 once it got true, storyline continuous in\
 relatived random one of `story/[file].story`;\
 or it got false, skip;\
