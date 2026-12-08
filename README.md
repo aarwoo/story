@@ -106,11 +106,10 @@ begins from `/story/index.story`
 ### runtime & semantics
 - **perspective**: all stories are strictly in first-person POV (`You`)
 - **initial state**: at `/story/index.story`, `background` is pure black; `figure` (`1..5`) and `foreground` are empty
-- **state inheritance**: transitioning to `story/[file].story` via `^:` inherits current `background`, `foreground`, `figure` slots, and `[name]` bindings
+- **state inheritance**: transitioning to `story/[file].story` via `^:` or `>` inherits current `background`, `foreground`, `figure` slots, `[name]` bindings, and `main.js` script state
 - **figure binding**:
   - removing the `K`-th figure via `K` also unbinds its `[name]`
-  - multiple bindings to the same `[name]` are not allowed
-- **execution**: consecutive image update statements merge and apply together until the next saying statement or end of file
-- **ending**: a `.story` file without a trailing `^:` branching statement ends the current storyline
+  - multiple bindings to the same `[name]` are not allowed (`K[name]:[file]` unbinds any previous slot holding `[name]` first)
+- **execution**: consecutive image update statements and `>[JSON]` script updates merge and apply together in order until the next saying statement, branching statement (`^:` or `>`), or end of file (including when no saying follows)
+- **ending**: a `.story` file without a trailing branching statement (`^:` or `>`), or where all `>` conditions return `false`, ends the current storyline while preserving the final stage visuals
 - **formatting**: blank lines are discouraged; no comment syntax
-
