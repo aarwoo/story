@@ -1,0 +1,27 @@
+{
+  "story": [
+    "end_draw",
+    "end_fail",
+    "end_violation",
+    "end_win",
+    "index",
+    "play_cat",
+    "play_greedy",
+    "play_kyc_low",
+    "play_safe",
+    "play_seagull",
+    "round_hub",
+    "sudden_death",
+    "vent_monkey",
+    "vent_nice",
+    "vent_reverse",
+    "vent_snap"
+  ],
+  "gallery": [
+    "chaos_table",
+    "monkey",
+    "peer",
+    "referee",
+    "salmon_casino"
+  ]
+}
