@@ -4,8 +4,7 @@ const state = {
   nightRound: 0,
   patience: 3,
   lastGain: 0,
-  swapped: false,
-  leakedHint: false
+  swapped: false
 };
 
 function update(data) {
@@ -61,12 +60,16 @@ function update(data) {
       state.rival -= 95;
       break;
     case "monkey_chaos":
-      state.chips = 460;
+      state.patience -= 1;
+      state.chips += 150;
+      state.rival -= 30;
       break;
-    case "final_push":
-      state.chips += 130;
-      state.rival += 110;
+    case "final_push": {
+      const boost = Math.max(130, 310 - Math.max(state.chips, state.rival));
+      state.chips += boost;
+      state.rival += boost - 15 + Math.floor(Math.random() * 31);
       break;
+    }
   }
 }
 
@@ -87,6 +90,10 @@ function check(data) {
       return state.patience <= 0;
     case "late":
       return state.nightRound >= 5;
+    case "ahead":
+      return c > r;
+    case "behind":
+      return c < r;
     case "true":
       return true;
     default:

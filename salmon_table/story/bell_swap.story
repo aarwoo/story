@@ -13,5 +13,9 @@
  end_win
 {"cond":"lose"}
  end_lose
+{"cond":"snap"}
+ referee_snap
+{"cond":"late"}
+ sudden_death
 {"cond":"true"}
  round_hub

@@ -1,11 +1,22 @@
 1
 3顽猴:monkey
 @旁白:你刚拍下铜铃，通风口忽然掉下一只戴着条纹小帽的猴子，一把抢走了阿哨脖子上的银哨子！
-@顽猴:吱吱！！（翻译：今晚的规矩我说了算！）
+@顽猴:吱吱！！（翻译：这把算你加一百五，对面扣三十！）
 @阿哨:……把我哨子还回来！！
 >{"op":"monkey_chaos"}
+@旁白:等阿哨好不容易把猴子哄回通风管，你的筹码已经跳到了 ${"key":"chips"}$ 枚，林策那边是 ${"key":"rival"}$ 枚。
 >
 {"cond":"alarm"}
  end_alarm
+{"cond":"draw"}
+ end_draw
+{"cond":"win"}
+ end_win
+{"cond":"lose"}
+ end_lose
+{"cond":"snap"}
+ referee_snap
+{"cond":"late"}
+ sudden_death
 {"cond":"true"}
  round_hub

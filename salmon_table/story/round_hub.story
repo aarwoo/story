@@ -2,6 +2,7 @@
 ,room_bg
 'table_fg
 1阿哨:referee
+3
 4林策:peer
 @旁白:第 ${"key":"round"}$ 轮（${"key":"seat"}$）| 你的筹码：${"key":"chips"}$ | 林策：${"key":"rival"}$ | 阿哨剩余耐性：${"key":"patience"}$ 格
 @林策:桌面上的四个蓝数字又跳了一轮。我看你刚才握牌的指节有点紧——这把打算怎么跟？

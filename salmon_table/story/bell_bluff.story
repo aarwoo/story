@@ -4,7 +4,17 @@
 @阿哨:（面无表情地把 20 枚筹码从林策那边拨给你）行行行，给你补二十枚精神损失费，别拍了。我现在耐性只剩 ${"key":"patience"}$ 格。
 @林策:……你为了二十枚筹码去惹一个快睡着的裁判？
 >
+{"cond":"alarm"}
+ end_alarm
+{"cond":"draw"}
+ end_draw
+{"cond":"win"}
+ end_win
+{"cond":"lose"}
+ end_lose
 {"cond":"snap"}
  referee_snap
+{"cond":"late"}
+ sudden_death
 {"cond":"true"}
  round_hub

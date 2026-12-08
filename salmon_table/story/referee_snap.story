@@ -1,5 +1,6 @@
 ,chaos_table
 '
+3
 >{"op":"referee_snap"}
 @阿哨:够了！你们俩轮流按铃吵得我茶都凉了，这局我亲自接管——每人先罚九十五枚茶水费，桌子我先掀为敬！
 @旁白:红灯亮起，扑克牌满屋乱飞，墙上的老式记分牌噼啪冒出一串火星。
@@ -13,5 +14,7 @@
  end_win
 {"cond":"lose"}
  end_lose
+{"cond":"late"}
+ sudden_death
 {"cond":"true"}
  round_hub
