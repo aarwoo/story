@@ -13,8 +13,13 @@
 ## definition
 ### symbol (non-empty)
 - `[file]` file name, excludes `|` and `\n`
-- `[content]` text content, excludes `\n`
-- `[JSON]` JSON, excludes `\n`
+- `[content]` template content, excludes `\n`
+  - `$$` in `[content]` is `$`
+  - `$[JSON]$` in `[content]` is returned\
+    string value of passing `[JSON]` into\
+    function `info` in `main.js`, if returned
+    non-string, type error
+- `[JSON]` JSON, excludes `$` and `\n`
 - `[name]` figure name, excludes `\n` and `:`
 - `K` integer, 1 <= K <= 5
 ### image update
