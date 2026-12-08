@@ -63,15 +63,15 @@ said `[content]`
 ```
 said `[content]`\
 then storyline continuous in relatived\
-`story/[file].story`
+random one of `story/[file].story`
 - `[content]` relatived `[file]` in next line
 - this statement only appear in the end of file
 ```
 ^:
 [content]
- [file]
+ [file]|[file]|...|[file]
 [content]
- [file]
+ [file]|[file]|...|[file]
 ...
 ```
 ### storyline
