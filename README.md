@@ -45,7 +45,9 @@ remove foreground
 '
 ```
 update the `K`-th figure from the left to\
-`/gallery/[file].webp`, bounds to `[name]`
+`/gallery/[file].webp`, binds to `[name]`,\
+if `[name]` already binded, delete old\
+before binds new
 ```
 K[name]:[file]
 ```
