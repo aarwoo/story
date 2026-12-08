@@ -760,13 +760,28 @@
 
   <script>
     // =========================================================================
-    // 1. Parser for Latest `story` Spec (with `|` multi-layer bg/fg)
+    // 1. Parser for Latest `story` Spec (`main.js` + `>` + `|` + `K` move)
     // =========================================================================
     function parseFileList(raw) {
       if (!raw || raw.includes("\n")) return null;
       const parts = raw.split("|");
-      if (parts.some((p) => p.length === 0)) return null;
+      if (parts.some((p) => p.length === 0 || p !== p.trim())) return null;
       return parts;
+    }
+
+    function parseBranchTargetLine(fileLine, lineNo, fileName) {
+      if (
+        fileLine === undefined ||
+        !fileLine.startsWith(" ") ||
+        fileLine.startsWith("  ")
+      ) {
+        throw new Error(`${fileName}.story:${lineNo} 分支目标行格式错误（需以单个空格开头）`);
+      }
+      const files = parseFileList(fileLine.slice(1));
+      if (!files) {
+        throw new Error(`${fileName}.story:${lineNo} 分支目标文件列表非法`);
+      }
+      return files;
     }
 
     function parseStoryFile(fileName, rawText) {
@@ -799,30 +814,65 @@
             if (!contentLine || contentLine.trim().length === 0) {
               throw new Error(`${fileName}.story:${j + 1} 分支选项内容为空`);
             }
-            if (
-              fileLine === undefined ||
-              !fileLine.startsWith(" ") ||
-              fileLine.startsWith("  ") ||
-              fileLine.slice(1).trim().length === 0 ||
-              fileLine.slice(1).includes("|")
-            ) {
-              throw new Error(`${fileName}.story:${j + 2} 分支目标行格式错误`);
-            }
-            const target = fileLine.slice(1);
-            if (target !== target.trim()) {
-              throw new Error(`${fileName}.story:${j + 2} 分支目标文件名不能包含首尾空格`);
-            }
-            choices.push({ content: contentLine, file: target });
-            referencedStories.add(target);
+            const files = parseBranchTargetLine(fileLine, j + 2, fileName);
+            files.forEach((t) => referencedStories.add(t));
+            choices.push({ content: contentLine, files });
             j += 2;
           }
           if (choices.length === 0) {
             throw new Error(`${fileName}.story:${i + 1} 分支块不能为空`);
           }
-          branch = { pendingUpdates: pendingUpdates.slice(), choices };
+          branch = { kind: "choice", pendingUpdates: pendingUpdates.slice(), choices };
           pendingUpdates = [];
           i = j;
           break;
+        }
+
+        // Script conditional branching > (only at EOF)
+        if (line === ">") {
+          const conditions = [];
+          let j = i + 1;
+          while (j < lines.length) {
+            const jsonLine = lines[j];
+            const fileLine = lines[j + 1];
+            if (!jsonLine || jsonLine.trim().length === 0) {
+              throw new Error(`${fileName}.story:${j + 1} 条件 JSON 不能为空`);
+            }
+            let payload;
+            try {
+              payload = JSON.parse(jsonLine);
+            } catch (e) {
+              throw new Error(`${fileName}.story:${j + 1} 条件 JSON 解析失败: ${e.message}`);
+            }
+            const files = parseBranchTargetLine(fileLine, j + 2, fileName);
+            files.forEach((t) => referencedStories.add(t));
+            conditions.push({ payload, files });
+            j += 2;
+          }
+          if (conditions.length === 0) {
+            throw new Error(`${fileName}.story:${i + 1} 条件分支块不能为空`);
+          }
+          branch = { kind: "script", pendingUpdates: pendingUpdates.slice(), conditions };
+          pendingUpdates = [];
+          i = j;
+          break;
+        }
+
+        // Script update >[JSON]
+        if (line.startsWith(">")) {
+          const jsonStr = line.slice(1);
+          if (!jsonStr) {
+            throw new Error(`${fileName}.story:${i + 1} 脚本更新 JSON 不能为空`);
+          }
+          let payload;
+          try {
+            payload = JSON.parse(jsonStr);
+          } catch (e) {
+            throw new Error(`${fileName}.story:${i + 1} 脚本更新 JSON 解析失败: ${e.message}`);
+          }
+          pendingUpdates.push({ type: "script_update", payload });
+          i++;
+          continue;
         }
 
         // Background: , or ,[file]|[file]...
@@ -953,6 +1003,7 @@
         currentStory: runtime.currentStory,
         stepIndex: runtime.stepIndex,
         state: runtime.state,
+        scriptHistory: runtime.scriptHistory,
         updatedAt: Date.now()
       };
       writeAllProgress(map);
@@ -1070,7 +1121,33 @@
         await ensureStoryLoaded(entryName, true);
       }
 
-      return { id: storyId, title: storyTitle, stories, imageCache, ensureStoryLoaded };
+      let mainJsCode = null;
+      try {
+        const jsRes = await fetch(`${base}/main.js`);
+        if (jsRes.ok) mainJsCode = await jsRes.text();
+      } catch (_) {}
+
+      async function createScriptInstance() {
+        if (!mainJsCode) return null;
+        if (/\bexport\s+(async\s+)?(function|const|let|var|\{)/.test(mainJsCode)) {
+          const blobUrl = URL.createObjectURL(new Blob([mainJsCode], { type: "text/javascript" }));
+          try {
+            const mod = await import(blobUrl);
+            return {
+              update: typeof mod.update === "function" ? mod.update : null,
+              check: typeof mod.check === "function" ? mod.check : null
+            };
+          } finally {
+            URL.revokeObjectURL(blobUrl);
+          }
+        }
+        const factory = new Function(
+          `${mainJsCode}\nreturn { update: typeof update === "function" ? update : null, check: typeof check === "function" ? check : null };`
+        );
+        return factory();
+      }
+
+      return { id: storyId, title: storyTitle, stories, imageCache, ensureStoryLoaded, createScriptInstance };
     }
 
     // =========================================================================
@@ -1081,7 +1158,10 @@
       currentStory: "index",
       stepIndex: 0,
       state: null,
+      scriptRunner: null,
+      scriptHistory: [],
       inBranch: false,
+      transitioning: false,
       ended: false
     };
 
@@ -1093,7 +1173,11 @@
       };
     }
 
-    function applyUpdates(updates) {
+    function pickRandomFile(files) {
+      return files[Math.floor(Math.random() * files.length)];
+    }
+
+    function applyUpdates(updates, recordHistory = true) {
       for (const u of updates) {
         if (u.type === "bg_black") {
           runtime.state.bg = [];
@@ -1106,15 +1190,19 @@
         } else if (u.type === "fig_clear") {
           runtime.state.figures[u.slot] = null;
         } else if (u.type === "fig_set") {
-          let duplicate = false;
           for (let s = 1; s <= 5; s++) {
             if (s !== u.slot && runtime.state.figures[s] && runtime.state.figures[s].name === u.name) {
-              duplicate = true;
-              break;
+              runtime.state.figures[s] = null;
             }
           }
-          if (duplicate) continue;
           runtime.state.figures[u.slot] = { file: u.file, name: u.name };
+        } else if (u.type === "script_update") {
+          if (!runtime.scriptRunner || typeof runtime.scriptRunner.update !== "function") {
+            throw new Error("故事缺少 main.js 或 update 函数");
+          }
+          const payload = JSON.parse(JSON.stringify(u.payload));
+          runtime.scriptRunner.update(payload);
+          if (recordHistory) runtime.scriptHistory.push(payload);
         }
       }
     }
@@ -1182,80 +1270,131 @@
       });
     }
 
-    function renderCurrentStep() {
-      const ast = runtime.bundle.stories[runtime.currentStory];
-      choicePanel.classList.add("hidden");
-      choicePanel.innerHTML = "";
-      endingBanner.classList.add("hidden");
-
-      if (runtime.stepIndex < ast.nodes.length) {
-        const node = ast.nodes[runtime.stepIndex];
-        applyUpdates(node.updates);
-
-        dialogueContainer.classList.remove("hidden");
-        if (node.kind === "other") {
-          speakerBadge.textContent = node.name;
-          speakerBadge.className = "speaker-badge speaker-badge-other";
-          dialogueText.textContent = node.content;
-          renderStage(node.name);
-        } else if (node.kind === "pov") {
-          speakerBadge.textContent = "我";
-          speakerBadge.className = "speaker-badge speaker-badge-pov";
-          dialogueText.textContent = node.content;
-          renderStage(null);
-        } else {
-          speakerBadge.textContent = "";
-          dialogueText.textContent = "";
-          renderStage(null);
+    async function transitionToStory(targetFile) {
+      runtime.transitioning = true;
+      try {
+        if (!runtime.bundle.stories[targetFile]) {
+          await runtime.bundle.ensureStoryLoaded(targetFile, false);
         }
-        saveCurrentProgress();
-        return;
+        runtime.currentStory = targetFile;
+        runtime.stepIndex = 0;
+        runtime.inBranch = false;
+        runtime.ended = false;
+      } finally {
+        runtime.transitioning = false;
       }
+      await renderCurrentStep();
+    }
 
-      if (ast.branch) {
-        runtime.inBranch = true;
-        applyUpdates(ast.branch.pendingUpdates);
-        renderStage(null);
+    function showRuntimeError(err) {
+      runtime.ended = true;
+      choicePanel.classList.add("hidden");
+      endingBanner.classList.add("hidden");
+      dialogueContainer.classList.remove("hidden");
+      speakerBadge.textContent = "错误";
+      speakerBadge.className = "speaker-badge speaker-badge-other";
+      dialogueText.textContent = err && err.message ? err.message : String(err);
+    }
 
-        dialogueContainer.classList.add("hidden");
-        choicePanel.classList.remove("hidden");
+    async function renderCurrentStep() {
+      try {
+        const ast = runtime.bundle.stories[runtime.currentStory];
+        choicePanel.classList.add("hidden");
+        choicePanel.innerHTML = "";
+        endingBanner.classList.add("hidden");
 
-        ast.branch.choices.forEach((ch) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "choice-btn";
-          btn.textContent = ch.content;
-          btn.addEventListener("click", async (e) => {
-            e.stopPropagation();
-            enterFullscreenLandscape();
-            acquireWakeLock();
-            if (!runtime.bundle.stories[ch.file]) {
+        if (runtime.stepIndex < ast.nodes.length) {
+          const node = ast.nodes[runtime.stepIndex];
+          applyUpdates(node.updates, true);
+
+          if (node.kind === "other") {
+            dialogueContainer.classList.remove("hidden");
+            speakerBadge.textContent = node.name;
+            speakerBadge.className = "speaker-badge speaker-badge-other";
+            dialogueText.textContent = node.content;
+            renderStage(node.name);
+          } else if (node.kind === "pov") {
+            dialogueContainer.classList.remove("hidden");
+            speakerBadge.textContent = "我";
+            speakerBadge.className = "speaker-badge speaker-badge-pov";
+            dialogueText.textContent = node.content;
+            renderStage(null);
+          } else {
+            dialogueContainer.classList.add("hidden");
+            speakerBadge.textContent = "";
+            dialogueText.textContent = "";
+            renderStage(null);
+          }
+          saveCurrentProgress();
+          return;
+        }
+
+        if (ast.branch && ast.branch.kind === "choice") {
+          runtime.inBranch = true;
+          applyUpdates(ast.branch.pendingUpdates, true);
+          renderStage(null);
+
+          dialogueContainer.classList.add("hidden");
+          choicePanel.classList.remove("hidden");
+
+          ast.branch.choices.forEach((ch) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "choice-btn";
+            btn.textContent = ch.content;
+            btn.addEventListener("click", async (e) => {
+              e.stopPropagation();
+              enterFullscreenLandscape();
+              acquireWakeLock();
+              if (runtime.transitioning) return;
+              const targetFile = pickRandomFile(ch.files);
               btn.disabled = true;
               try {
-                await runtime.bundle.ensureStoryLoaded(ch.file, false);
-              } catch (_) {
+                await transitionToStory(targetFile);
+              } catch (err) {
                 btn.disabled = false;
-                return;
+                showRuntimeError(err);
               }
-            }
-            runtime.currentStory = ch.file;
-            runtime.stepIndex = 0;
-            runtime.inBranch = false;
-            runtime.ended = false;
-            renderCurrentStep();
+            });
+            choicePanel.appendChild(btn);
           });
-          choicePanel.appendChild(btn);
-        });
-        saveCurrentProgress();
-      } else {
+          saveCurrentProgress();
+          return;
+        }
+
+        if (ast.branch && ast.branch.kind === "script") {
+          applyUpdates(ast.branch.pendingUpdates, true);
+          renderStage(null);
+          if (!runtime.scriptRunner || typeof runtime.scriptRunner.check !== "function") {
+            throw new Error("故事缺少 main.js 或 check 函数");
+          }
+          let matchedFiles = null;
+          for (const cond of ast.branch.conditions) {
+            const res = runtime.scriptRunner.check(JSON.parse(JSON.stringify(cond.payload)));
+            if (typeof res !== "boolean") {
+              throw new TypeError(`main.js check() 必须返回 boolean，实际返回: ${typeof res}`);
+            }
+            if (res === true) {
+              matchedFiles = cond.files;
+              break;
+            }
+          }
+          if (matchedFiles) {
+            const targetFile = pickRandomFile(matchedFiles);
+            await transitionToStory(targetFile);
+            return;
+          }
+        }
+
         runtime.ended = true;
         clearStoryProgress(runtime.bundle.id);
-        runtime.state = createInitialState();
         speakerBadge.textContent = "";
         dialogueText.textContent = "";
         dialogueContainer.classList.add("hidden");
         renderStage(null);
         endingBanner.classList.remove("hidden");
+      } catch (err) {
+        showRuntimeError(err);
       }
     }
 
@@ -1285,7 +1424,7 @@
       if (!runtime.bundle || playerView.classList.contains("hidden")) return;
       enterFullscreenLandscape();
       acquireWakeLock();
-      if (runtime.inBranch || runtime.ended) return;
+      if (runtime.inBranch || runtime.ended || runtime.transitioning) return;
       runtime.stepIndex++;
       renderCurrentStep();
     }
@@ -1333,19 +1472,29 @@
         }
         runtime.bundle = bundle;
 
+        runtime.scriptRunner = await bundle.createScriptInstance();
+        runtime.scriptHistory = [];
         if (saved && saved.currentStory === entryName && bundle.stories[entryName] && typeof saved.stepIndex === "number") {
           runtime.currentStory = entryName;
           runtime.stepIndex = saved.stepIndex;
           runtime.state = saved.state && saved.state.figures ? saved.state : createInitialState();
+          if (Array.isArray(saved.scriptHistory) && runtime.scriptRunner && typeof runtime.scriptRunner.update === "function") {
+            for (const item of saved.scriptHistory) {
+              const payload = JSON.parse(JSON.stringify(item));
+              runtime.scriptRunner.update(payload);
+              runtime.scriptHistory.push(payload);
+            }
+          }
         } else {
           runtime.currentStory = "index";
           runtime.stepIndex = 0;
           runtime.state = createInitialState();
         }
         runtime.inBranch = false;
+        runtime.transitioning = false;
         runtime.ended = false;
         overlay.classList.add("hidden");
-        renderCurrentStep();
+        await renderCurrentStep();
       } catch (err) {
         label.textContent = `加载失败: ${err.message}`;
       }
@@ -1599,7 +1748,7 @@
       e.stopPropagation();
       showLobby(true);
     });
-    document.getElementById("btnReplayFromEnd").addEventListener("click", (e) => {
+    document.getElementById("btnReplayFromEnd").addEventListener("click", async (e) => {
       e.stopPropagation();
       enterFullscreenLandscape();
       acquireWakeLock();
@@ -1608,9 +1757,12 @@
       runtime.currentStory = "index";
       runtime.stepIndex = 0;
       runtime.state = createInitialState();
+      runtime.scriptHistory = [];
+      runtime.scriptRunner = await runtime.bundle.createScriptInstance();
       runtime.inBranch = false;
+      runtime.transitioning = false;
       runtime.ended = false;
-      renderCurrentStep();
+      await renderCurrentStep();
     });
     window.addEventListener("popstate", () => {
       const params = new URLSearchParams(window.location.search);
