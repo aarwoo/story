@@ -762,6 +762,59 @@
     // =========================================================================
     // 1. Parser for Latest `story` Spec (`main.js` + `>` + `|` + `K` move)
     // =========================================================================
+    function parseTemplateContent(raw, fileName, lineNo) {
+      const segments = [];
+      let buf = "";
+      let i = 0;
+      while (i < raw.length) {
+        if (raw[i] !== "$") {
+          buf += raw[i];
+          i++;
+          continue;
+        }
+        if (raw[i + 1] === "$") {
+          buf += "$";
+          i += 2;
+          continue;
+        }
+        const end = raw.indexOf("$", i + 1);
+        if (end === -1) {
+          throw new Error(`${fileName}.story:${lineNo} 模板存在未闭合的 $`);
+        }
+        const jsonStr = raw.slice(i + 1, end);
+        let payload;
+        try {
+          payload = JSON.parse(jsonStr);
+        } catch (e) {
+          throw new Error(`${fileName}.story:${lineNo} 模板内 JSON 解析失败: ${e.message}`);
+        }
+        if (buf.length > 0) {
+          segments.push({ type: "text", value: buf });
+          buf = "";
+        }
+        segments.push({ type: "info", payload });
+        i = end + 1;
+      }
+      if (buf.length > 0) {
+        segments.push({ type: "text", value: buf });
+      }
+      return segments;
+    }
+
+    function parseJsonLine(raw, fileName, lineNo, label) {
+      if (!raw || raw.trim().length === 0) {
+        throw new Error(`${fileName}.story:${lineNo} ${label}不能为空`);
+      }
+      if (raw.includes("$")) {
+        throw new Error(`${fileName}.story:${lineNo} ${label}不能包含 $`);
+      }
+      try {
+        return JSON.parse(raw);
+      } catch (e) {
+        throw new Error(`${fileName}.story:${lineNo} ${label}解析失败: ${e.message}`);
+      }
+    }
+
     function parseFileList(raw) {
       if (!raw || raw.includes("\n")) return null;
       const parts = raw.split("|");
@@ -814,9 +867,10 @@
             if (!contentLine || contentLine.trim().length === 0) {
               throw new Error(`${fileName}.story:${j + 1} 分支选项内容为空`);
             }
+            const segments = parseTemplateContent(contentLine, fileName, j + 1);
             const files = parseBranchTargetLine(fileLine, j + 2, fileName);
             files.forEach((t) => referencedStories.add(t));
-            choices.push({ content: contentLine, files });
+            choices.push({ segments, files });
             j += 2;
           }
           if (choices.length === 0) {
@@ -835,15 +889,7 @@
           while (j < lines.length) {
             const jsonLine = lines[j];
             const fileLine = lines[j + 1];
-            if (!jsonLine || jsonLine.trim().length === 0) {
-              throw new Error(`${fileName}.story:${j + 1} 条件 JSON 不能为空`);
-            }
-            let payload;
-            try {
-              payload = JSON.parse(jsonLine);
-            } catch (e) {
-              throw new Error(`${fileName}.story:${j + 1} 条件 JSON 解析失败: ${e.message}`);
-            }
+            const payload = parseJsonLine(jsonLine, fileName, j + 1, "条件 JSON");
             const files = parseBranchTargetLine(fileLine, j + 2, fileName);
             files.forEach((t) => referencedStories.add(t));
             conditions.push({ payload, files });
@@ -860,16 +906,7 @@
 
         // Script update >[JSON]
         if (line.startsWith(">")) {
-          const jsonStr = line.slice(1);
-          if (!jsonStr) {
-            throw new Error(`${fileName}.story:${i + 1} 脚本更新 JSON 不能为空`);
-          }
-          let payload;
-          try {
-            payload = JSON.parse(jsonStr);
-          } catch (e) {
-            throw new Error(`${fileName}.story:${i + 1} 脚本更新 JSON 解析失败: ${e.message}`);
-          }
+          const payload = parseJsonLine(line.slice(1), fileName, i + 1, "脚本更新 JSON");
           pendingUpdates.push({ type: "script_update", payload });
           i++;
           continue;
@@ -936,10 +973,11 @@
           if (colonIdx <= 0 || colonIdx === rest.length - 1) {
             throw new Error(`${fileName}.story:${i + 1} 角色发言格式错误`);
           }
+          const rawContent = rest.slice(colonIdx + 1);
           nodes.push({
             kind: "other",
             name: rest.slice(0, colonIdx),
-            content: rest.slice(colonIdx + 1),
+            segments: parseTemplateContent(rawContent, fileName, i + 1),
             updates: pendingUpdates.slice()
           });
           pendingUpdates = [];
@@ -949,7 +987,11 @@
         if (line.startsWith("^:")) {
           const content = line.slice(2);
           if (!content) throw new Error(`${fileName}.story:${i + 1} 发言内容不能为空`);
-          nodes.push({ kind: "pov", content, updates: pendingUpdates.slice() });
+          nodes.push({
+            kind: "pov",
+            segments: parseTemplateContent(content, fileName, i + 1),
+            updates: pendingUpdates.slice()
+          });
           pendingUpdates = [];
           i++;
           continue;
@@ -1135,14 +1177,15 @@
             const mod = await import(blobUrl);
             return {
               update: typeof mod.update === "function" ? mod.update : null,
-              check: typeof mod.check === "function" ? mod.check : null
+              check: typeof mod.check === "function" ? mod.check : null,
+              info: typeof mod.info === "function" ? mod.info : null
             };
           } finally {
             URL.revokeObjectURL(blobUrl);
           }
         }
         const factory = new Function(
-          `${mainJsCode}\nreturn { update: typeof update === "function" ? update : null, check: typeof check === "function" ? check : null };`
+          `${mainJsCode}\nreturn { update: typeof update === "function" ? update : null, check: typeof check === "function" ? check : null, info: typeof info === "function" ? info : null };`
         );
         return factory();
       }
@@ -1175,6 +1218,25 @@
 
     function pickRandomFile(files) {
       return files[Math.floor(Math.random() * files.length)];
+    }
+
+    function resolveTemplateContent(segments) {
+      let out = "";
+      for (const seg of segments) {
+        if (seg.type === "text") {
+          out += seg.value;
+        } else if (seg.type === "info") {
+          if (!runtime.scriptRunner || typeof runtime.scriptRunner.info !== "function") {
+            throw new Error("故事缺少 main.js 或 info 函数");
+          }
+          const val = runtime.scriptRunner.info(JSON.parse(JSON.stringify(seg.payload)));
+          if (typeof val !== "string") {
+            throw new TypeError(`main.js info() 必须返回 string，实际返回: ${typeof val}`);
+          }
+          out += val;
+        }
+      }
+      return out;
     }
 
     function applyUpdates(updates, recordHistory = true) {
@@ -1311,13 +1373,13 @@
             dialogueContainer.classList.remove("hidden");
             speakerBadge.textContent = node.name;
             speakerBadge.className = "speaker-badge speaker-badge-other";
-            dialogueText.textContent = node.content;
+            dialogueText.textContent = resolveTemplateContent(node.segments);
             renderStage(node.name);
           } else if (node.kind === "pov") {
             dialogueContainer.classList.remove("hidden");
             speakerBadge.textContent = "我";
             speakerBadge.className = "speaker-badge speaker-badge-pov";
-            dialogueText.textContent = node.content;
+            dialogueText.textContent = resolveTemplateContent(node.segments);
             renderStage(null);
           } else {
             dialogueContainer.classList.add("hidden");
@@ -1341,7 +1403,7 @@
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = "choice-btn";
-            btn.textContent = ch.content;
+            btn.textContent = resolveTemplateContent(ch.segments);
             btn.addEventListener("click", async (e) => {
               e.stopPropagation();
               enterFullscreenLandscape();
